@@ -444,6 +444,7 @@ class SSAI_Site {
 		$no_kw     = array();
 		$noindex   = array();
 		$img_noalt = 0;
+		$noalt_list = array(); // post id => image file names without alt.
 		$scores    = array();
 		$errors    = 0;
 		$unknown   = array(); // Internal URLs that are not a known post – checked for 404 below.
@@ -474,6 +475,9 @@ class SSAI_Site {
 			foreach ( $d['images'] as $img ) {
 				if ( '' === $img['alt'] ) {
 					$img_noalt++;
+					if ( count( $noalt_list ) < 60 ) {
+						$noalt_list[ $id ][] = rawurldecode( basename( (string) wp_parse_url( (string) $img['src'], PHP_URL_PATH ) ) );
+					}
 				}
 			}
 			if ( SSAI_SEO::post_noindex( $id ) ) {
@@ -571,6 +575,7 @@ class SSAI_Site {
 			'dup_titles' => $dup_titles,
 			'dup_metas'  => $dup_metas,
 			'orphans'    => $orphans,
+			'img_noalt_list' => $noalt_list,
 			'no_context' => $no_context,
 			'broken'     => $broken,
 			'noindex'    => $noindex,
@@ -878,7 +883,15 @@ class SSAI_Site {
 						$bl .= '<li><span dir="ltr">' . esc_html( rawurldecode( $b['url'] ) ) . '</span> ← در <a href="' . esc_url( SSAI_Report::url( $b['from'] ) ) . '">' . esc_html( get_the_title( $b['from'] ) ) . '</a></li>';
 					}
 					self::check_row( ! $audit['broken'], $audit['broken'] ? sprintf( '%s لینک داخلی خراب (۴۰۴) پیدا شد.', number_format_i18n( count( $audit['broken'] ) ) ) : 'لینک داخلی خراب پیدا نشد.', $bl ? '<ul class="ssai-plist">' . $bl . '</ul>' : '' );
-					self::check_row( ! $audit['img_noalt'] ? true : null, $audit['img_noalt'] ? sprintf( '%s تصویر در محتوا متن alt ندارند.', number_format_i18n( $audit['img_noalt'] ) ) : 'همه تصاویر محتوا alt دارند.' );
+					$alt_detail = '';
+					if ( ! empty( $audit['img_noalt_list'] ) ) {
+						$alt_detail = '<ul class="ssai-plist">';
+						foreach ( array_slice( $audit['img_noalt_list'], 0, 15, true ) as $pid => $files ) {
+							$alt_detail .= '<li><a href="' . esc_url( SSAI_Report::url( $pid ) ) . '">' . esc_html( get_the_title( $pid ) ) . '</a>: <span dir="ltr">' . esc_html( implode( '، ', array_slice( $files, 0, 6 ) ) ) . ( count( $files ) > 6 ? ' …' : '' ) . '</span></li>';
+						}
+						$alt_detail .= '</ul>';
+					}
+					self::check_row( ! $audit['img_noalt'] ? true : null, $audit['img_noalt'] ? sprintf( '%s تصویر در محتوا متن alt ندارند.', number_format_i18n( $audit['img_noalt'] ) ) : 'همه تصاویر محتوا alt دارند.', $alt_detail );
 					?>
 				</ul>
 			</section>

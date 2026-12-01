@@ -369,37 +369,37 @@ class SSAI_Analyzer {
 			}
 			$items[] = false !== mb_strpos( $stitle, $kw )
 				? self::item( 'kw_title', 'good', 'کلمه کلیدی متمرکز در عنوان سئو آمده است.', 'basic' )
-				: self::item( 'kw_title', 'error', 'کلمه کلیدی متمرکز در عنوان سئو ظاهر نمی‌شود.', 'basic', 'seo_title' );
+				: self::item( 'kw_title', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در عنوان سئو نیامده. عنوان فعلی: «' . $d['seo_title'] . '».', 'basic', 'seo_title' );
 		}
 
 		$ml = mb_strlen( $d['meta_description'], 'UTF-8' );
 		if ( 0 === $ml ) {
 			$items[] = self::item( 'meta_len', 'error', 'توضیحات متا نوشته نشده است.', 'basic', 'meta' );
 		} elseif ( $ml < 120 || $ml > 160 ) {
-			$items[] = self::item( 'meta_len', 'warning', sprintf( 'طول توضیحات متا %d کاراکتر است؛ ۱۲۰ تا ۱۶۰ کاراکتر مناسب است.', $ml ), 'basic', 'meta' );
+			$items[] = self::item( 'meta_len', 'warning', sprintf( 'طول توضیحات متا %d کاراکتر است؛ ۱۲۰ تا ۱۶۰ کاراکتر مناسب است. متن فعلی: «%s»', $ml, $d['meta_description'] ), 'basic', 'meta' );
 		} else {
 			$items[] = self::item( 'meta_len', 'good', sprintf( 'طول توضیحات متا مناسب است (%d کاراکتر).', $ml ), 'basic' );
 		}
 		if ( $has_kw && $ml > 0 ) {
 			$items[] = false !== mb_strpos( $meta, $kw )
 				? self::item( 'kw_meta', 'good', 'کلمه کلیدی متمرکز در توضیحات متا استفاده شده است.', 'basic' )
-				: self::item( 'kw_meta', 'error', 'کلمه کلیدی متمرکز در توضیحات متا نیامده است.', 'basic', 'meta' );
+				: self::item( 'kw_meta', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در توضیحات متا نیامده. متن فعلی: «' . $d['meta_description'] . '».', 'basic', 'meta' );
 		}
 
 		if ( $has_kw ) {
 			$items[] = false !== mb_strpos( $slug, $kw ) || false !== mb_strpos( SSAI_Content::norm( $d['slug'] ), str_replace( ' ', '-', $kw ) )
 				? self::item( 'kw_slug', 'good', 'کلمه کلیدی متمرکز در URL وجود دارد.', 'basic' )
-				: self::item( 'kw_slug', 'error', 'کلمه کلیدی متمرکز در URL پیدا نشد.', 'basic', 'slug', 'تغییر URL صفحه منتشرشده باعث ریدایرکت ۳۰۱ خودکار از آدرس قدیمی می‌شود؛ برای صفحه‌های قدیمی و پربازدید با احتیاط تغییر دهید.' );
+				: self::item( 'kw_slug', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در آدرس صفحه نیست. آدرس فعلی: «' . urldecode( $d['slug'] ) . '».', 'basic', 'slug', 'تغییر URL صفحه منتشرشده باعث ریدایرکت ۳۰۱ خودکار از آدرس قدیمی می‌شود؛ برای صفحه‌های قدیمی و پربازدید با احتیاط تغییر دهید.' );
 
 			$ten     = mb_substr( $text, 0, max( 200, (int) ( mb_strlen( $text ) * 0.1 ) ) );
 			$items[] = false !== mb_strpos( $ten, $kw )
 				? self::item( 'kw_intro', 'good', 'کلمه کلیدی متمرکز در ۱۰٪ اول محتوا ظاهر می‌شود.', 'basic' )
-				: self::item( 'kw_intro', 'error', 'کلمه کلیدی متمرکز در ۱۰٪ اول محتوا نیامده است.', 'basic', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را به‌صورت طبیعی در جمله اول یا پاراگراف اول بیاور.' );
+				: self::item( 'kw_intro', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در ۱۰٪ اول محتوا نیامده. شروع متن: «' . wp_trim_words( $d['text'], 18, '…' ) . '»', 'basic', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را به‌صورت طبیعی در جمله اول یا پاراگراف اول بیاور.' );
 
 			$count   = $d['words'] > 0 ? mb_substr_count( $text, $kw ) : 0;
 			$items[] = $count > 0
 				? self::item( 'kw_content', 'good', 'کلمه کلیدی متمرکز در محتوا پیدا شد.', 'basic' )
-				: self::item( 'kw_content', 'error', 'کلمه کلیدی متمرکز در محتوا وجود ندارد.', 'basic', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را چند بار به‌صورت طبیعی در متن استفاده کن.' );
+				: self::item( 'kw_content', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» حتی یک بار در متن صفحه نیامده.', 'basic', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را چند بار به‌صورت طبیعی در متن استفاده کن.' );
 		}
 
 		if ( $d['words'] < 600 ) {
@@ -410,11 +410,13 @@ class SSAI_Analyzer {
 
 		/* ------------------------------------------------ Additional */
 		if ( $has_kw ) {
-			$kwh = false;
-			$sub = 0;
+			$kwh   = false;
+			$sub   = 0;
+			$subs  = array();
 			foreach ( $d['headings'] as $h ) {
 				if ( $h['level'] >= 2 && $h['level'] <= 4 ) {
 					$sub++;
+					$subs[] = 'H' . $h['level'] . ': ' . $h['text'];
 					if ( false !== mb_strpos( SSAI_Content::norm( $h['text'] ), $kw ) ) {
 						$kwh = true;
 					}
@@ -422,7 +424,7 @@ class SSAI_Analyzer {
 			}
 			$items[] = $kwh
 				? self::item( 'kw_heading', 'good', 'کلمه کلیدی در زیرعنوان‌ها (H2، H3، H4) آمده است.', 'additional' )
-				: self::item( 'kw_heading', 'error', 'کلمه کلیدی متمرکز در زیرعنوان‌هایی مانند H2، H3، H4 پیدا نشد.', 'additional', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را به‌صورت طبیعی در یکی از تیترهای H2/H3 بیاور.' );
+				: self::item( 'kw_heading', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در هیچ زیرعنوانی (H2، H3، H4) نیست. ' . ( $subs ? 'زیرعنوان‌های فعلی: ' . self::q( $subs, 5 ) . '.' : 'صفحه اصلاً زیرعنوان ندارد.' ), 'additional', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را به‌صورت طبیعی در یکی از تیترهای H2/H3 بیاور.' );
 
 			$kw_alt = false;
 			foreach ( $d['images'] as $img ) {
@@ -433,7 +435,7 @@ class SSAI_Analyzer {
 			if ( ! empty( $d['images'] ) ) {
 				$items[] = $kw_alt
 					? self::item( 'img_kw_alt', 'good', 'حداقل یک تصویر، کلمه کلیدی را در متن جایگزین (alt) دارد.', 'additional' )
-					: self::item( 'img_kw_alt', 'error', 'یک تصویر با کلمه کلیدی متمرکز به عنوان متن جایگزین (alt) اضافه کنید.', 'additional', 'alts' );
+					: self::item( 'img_kw_alt', 'error', 'alt هیچ‌کدام از ' . count( $d['images'] ) . ' تصویر کلمه کلیدی «' . $d['focus_keyword'] . '» را ندارد. alt های فعلی: ' . self::q( array_map( function ( $i ) { return '' === $i['alt'] ? self::img_name( $i['src'] ) . ' (بدون alt)' : $i['alt']; }, $d['images'] ), 4 ) . '.', 'additional', 'alts' );
 			}
 
 			$kwords  = max( 1, count( SSAI_Content::words( $kw ) ) );
@@ -464,13 +466,15 @@ class SSAI_Analyzer {
 		}
 
 		$images_no_alt = 0;
+		$noalt_names   = array();
 		foreach ( $d['images'] as $img ) {
 			if ( '' === $img['alt'] ) {
 				$images_no_alt++;
+				$noalt_names[] = self::img_name( $img['src'] );
 			}
 		}
 		if ( $images_no_alt ) {
-			$items[] = self::item( 'img_alt', 'error', sprintf( '%d تصویر از %d تصویر، متن جایگزین (alt) ندارد.', $images_no_alt, count( $d['images'] ) ), 'additional', 'alts' );
+			$items[] = self::item( 'img_alt', 'error', sprintf( '%d تصویر از %d تصویر، متن جایگزین (alt) ندارد: %s.', $images_no_alt, count( $d['images'] ), self::q( $noalt_names, 5, 50 ) ), 'additional', 'alts' );
 		}
 
 		$ul = mb_strlen( urldecode( (string) wp_parse_url( $d['url'], PHP_URL_PATH ) ), 'UTF-8' );
@@ -501,7 +505,7 @@ class SSAI_Analyzer {
 		if ( 0 === $tl ) {
 			$items[] = self::item( 'title_len', 'error', 'صفحه عنوان ندارد.', 'title', 'seo_title' );
 		} elseif ( $tl < 30 || $tl > 60 ) {
-			$items[] = self::item( 'title_len', 'warning', sprintf( 'طول عنوان سئو %d کاراکتر است؛ ۳۰ تا ۶۰ کاراکتر مناسب است تا در گوگل کامل نمایش داده شود.', $tl ), 'title', 'seo_title' );
+			$items[] = self::item( 'title_len', 'warning', sprintf( 'طول عنوان سئو %d کاراکتر است؛ ۳۰ تا ۶۰ کاراکتر مناسب است تا در گوگل کامل نمایش داده شود. عنوان فعلی: «%s»', $tl, $d['seo_title'] ), 'title', 'seo_title' );
 		} else {
 			$items[] = self::item( 'title_len', 'good', sprintf( 'طول عنوان سئو مناسب است (%d کاراکتر).', $tl ), 'title' );
 		}
@@ -509,13 +513,13 @@ class SSAI_Analyzer {
 			$pos     = mb_strpos( $stitle, $kw );
 			$items[] = $pos <= max( 10, (int) ( mb_strlen( $stitle ) * 0.3 ) )
 				? self::item( 'kw_title_start', 'good', 'کلمه کلیدی در ابتدای عنوان سئو آمده است.', 'title' )
-				: self::item( 'kw_title_start', 'error', 'کلمه کلیدی متمرکز در ابتدای عنوان سئو ظاهر نمی‌شود.', 'title', 'seo_title' );
+				: self::item( 'kw_title_start', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در عنوان سئو هست ولی در ابتدای آن نیست: «' . $d['seo_title'] . '».', 'title', 'seo_title' );
 		} elseif ( $has_kw ) {
-			$items[] = self::item( 'kw_title_start', 'error', 'کلمه کلیدی متمرکز در ابتدای عنوان سئو ظاهر نمی‌شود.', 'title', 'seo_title' );
+			$items[] = self::item( 'kw_title_start', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در ابتدای عنوان سئو نیست (اصلاً در عنوان نیامده): «' . $d['seo_title'] . '».', 'title', 'seo_title' );
 		}
 		$items[] = preg_match( '/[0-9۰-۹٠-٩]/u', $d['seo_title'] )
 			? self::item( 'title_number', 'good', 'عنوان سئو عدد دارد.', 'title' )
-			: self::item( 'title_number', 'warning', 'عنوان سئوی شما حاوی عدد نیست (عدد معمولاً نرخ کلیک را بالا می‌برد؛ فقط اگر واقعی و مرتبط است).', 'title', 'seo_title' );
+			: self::item( 'title_number', 'warning', 'عنوان سئو «' . $d['seo_title'] . '» عدد ندارد (عدد معمولاً نرخ کلیک را بالا می‌برد؛ فقط اگر واقعی و مرتبط است).', 'title', 'seo_title' );
 		$power = false;
 		foreach ( self::power_words() as $pw ) {
 			if ( false !== mb_strpos( $stitle, SSAI_Content::norm( $pw ) ) ) {
@@ -525,12 +529,14 @@ class SSAI_Analyzer {
 		}
 		$items[] = $power
 			? self::item( 'title_power', 'good', 'عنوان سئو یک کلمه قدرتمند/ترغیب‌کننده دارد.', 'title' )
-			: self::item( 'title_power', 'warning', 'عنوان سئو کلمه ترغیب‌کننده (مثل «تخصصی»، «راهنمای کامل»، «مشاوره رایگان») ندارد.', 'title', 'seo_title' );
+			: self::item( 'title_power', 'warning', 'عنوان سئو «' . $d['seo_title'] . '» کلمه ترغیب‌کننده (مثل «تخصصی»، «راهنمای کامل»، «مشاوره رایگان») ندارد.', 'title', 'seo_title' );
 
 		$h1 = 0;
+		$h1_texts = array();
 		foreach ( $d['headings'] as $h ) {
 			if ( 1 === $h['level'] ) {
 				$h1++;
+				$h1_texts[] = $h['text'];
 			}
 		}
 		// H1s of the published page as visitors and Google see it (theme title + builder headings).
@@ -560,10 +566,10 @@ class SSAI_Analyzer {
 			}
 		} elseif ( 'elementor' === $d['builder'] ) {
 			if ( $h1 > 1 ) {
-				$items[] = self::item( 'h1', 'warning', sprintf( 'صفحه %d تیتر H1 دارد؛ هر صفحه فقط یک H1 داشته باشد. بقیه را در تنظیمات ویجت به H2 تغییر دهید.', $h1 ), 'title', '', 'در المنتور روی تیتر کلیک کنید و «تگ HTML» را H2 بگذارید.' );
+				$items[] = self::item( 'h1', 'warning', sprintf( 'صفحه %d تیتر H1 دارد: %s. هر صفحه فقط یک H1 داشته باشد؛ بقیه را در تنظیمات ویجت به H2 تغییر دهید.', $h1, self::q( $h1_texts, 5 ) ), 'title', '', 'در المنتور روی تیتر کلیک کنید و «تگ HTML» را H2 بگذارید.' );
 			}
 		} elseif ( $h1 > 0 ) {
-			$items[] = self::item( 'h1', 'warning', sprintf( 'متن شامل %d تیتر H1 است؛ عنوان صفحه خودش H1 است و بهتر است در متن از H2/H3 استفاده شود.', $h1 ), 'title', 'rewrite', 'تیترهای H1 داخل متن را به H2 تبدیل کن.' );
+			$items[] = self::item( 'h1', 'warning', sprintf( 'متن شامل %d تیتر H1 است: %s. عنوان صفحه خودش H1 است و بهتر است در متن از H2/H3 استفاده شود.', $h1, self::q( $h1_texts, 5 ) ), 'title', 'rewrite', 'تیترهای H1 داخل متن را به H2 تبدیل کن.' );
 		}
 
 		foreach ( self::tech_items( $post_id, $ph ) as $ti ) {
@@ -571,14 +577,17 @@ class SSAI_Analyzer {
 		}
 
 		/* ------------------------------------------------ Content readability */
-		$long = 0;
+		$long      = 0;
+		$long_list = array();
 		foreach ( $d['paragraphs'] as $p ) {
-			if ( count( SSAI_Content::words( $p ) ) > 120 ) {
+			$wc = count( SSAI_Content::words( $p ) );
+			if ( $wc > 120 ) {
 				$long++;
+				$long_list[] = '(' . $wc . ' کلمه) ' . wp_trim_words( $p, 10, '…' );
 			}
 		}
 		$items[] = $long
-			? self::item( 'paragraphs', 'warning', sprintf( '%d پاراگراف بیش از ۱۲۰ کلمه دارد؛ پاراگراف‌های کوتاه خواناترند.', $long ), 'readability', 'rewrite', 'پاراگراف‌های طولانی را به پاراگراف‌های کوتاه‌تر (حداکثر ۳-۴ جمله) تقسیم کن.' )
+			? self::item( 'paragraphs', 'warning', sprintf( '%d پاراگراف بیش از ۱۲۰ کلمه دارد؛ پاراگراف‌های کوتاه خواناترند. شروع آن‌ها: %s', $long, self::q( $long_list, 3, 90 ) ), 'readability', 'rewrite', 'پاراگراف‌های طولانی را به پاراگراف‌های کوتاه‌تر (حداکثر ۳-۴ جمله) تقسیم کن.' )
 			: self::item( 'paragraphs', 'good', 'از پاراگراف‌های کوتاه استفاده کرده‌اید.', 'readability' );
 
 		$sub_all = 0;
@@ -676,6 +685,27 @@ class SSAI_Analyzer {
 		return 'en' === SSAI_Settings::get( 'language' ) ? 'English' : 'Persian (Farsi)';
 	}
 
+	/** Short quoted sample: «a» ، «b» … (+n). */
+	private static function q( $list, $max = 4, $len = 60 ) {
+		$list = array_values( array_filter( array_map( 'strval', (array) $list ), 'strlen' ) );
+		if ( ! $list ) {
+			return '';
+		}
+		$shown = array_map(
+			function ( $x ) use ( $len ) {
+				$x = trim( preg_replace( '/\s+/u', ' ', $x ) );
+				return '«' . ( mb_strlen( $x ) > $len ? mb_substr( $x, 0, $len ) . '…' : $x ) . '»';
+			},
+			array_slice( $list, 0, $max )
+		);
+		return implode( '، ', $shown ) . ( count( $list ) > $max ? ' و ' . ( count( $list ) - $max ) . ' مورد دیگر' : '' );
+	}
+
+	/** File name of an image src, decoded. */
+	private static function img_name( $src ) {
+		return rawurldecode( basename( (string) wp_parse_url( (string) $src, PHP_URL_PATH ) ) );
+	}
+
 	/**
 	 * AI review with concrete suggestions.
 	 *
@@ -707,6 +737,7 @@ class SSAI_Analyzer {
 			. 'Only suggest alt texts for images listed in the input, using their exact src; include the primary keyword in at least one alt where it truly describes the image. '
 			. 'IMPORTANT: "headings" come only from the editor content; the theme usually prints the page title as the H1 outside it. "page_h1" lists the H1 tags of the PUBLISHED page (null = unknown). Never report a missing H1 when page_h1 has an entry; report multiple H1s only when page_h1 has more than one. '
 			. 'internal_links / external_links already include links found on the published page. "rule_findings" are verified checks: do not contradict them. '
+			. 'Every issue must be specific and cite its evidence from the input: quote the exact elements involved (e.g. the text of each duplicate H1, the image file names without alt, the current title or meta text with its length, the paragraph that is too long, the missing keyword). Never write a generic statement such as "duplicate H1 confuses search engines" without showing which ones. If you cannot point to concrete evidence in the input, do not report the issue. '
 			. "Never invent facts, prices, numbers or claims about the business.\n\n" . SSAI_Guidelines::prompt();
 
 		$schema = '{"score":0-100,"summary":"2-4 sentences","issues":[{"severity":"high|medium|low","message":"problem","fix":"how to fix"}],"suggestions":{"keywords":{"primary":"","secondary":[""]},"seo_title":"","title":"page H1 title","meta_description":"","slug":"","image_alts":[{"src":"","alt":""}],"internal_link_ideas":["topic of an existing page to link to"],"content_tips":["concrete tip"]}}';
