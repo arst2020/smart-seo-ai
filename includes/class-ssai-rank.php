@@ -188,6 +188,66 @@ class SSAI_Rank {
 		return count( $data );
 	}
 
+	/**
+	 * Without a Search Console connection: take positions from the imported Search Console exports
+	 * (site export + per-page exports). Each export is one data point, dated at the end of its range,
+	 * so every new import adds a point to the trend.
+	 *
+	 * @return int|WP_Error number of keywords found
+	 */
+	public static function from_import( $force = false ) {
+		$sources = array();
+		$site    = SSAI_GSC_Import::site();
+		if ( $site && ! empty( $site['queries'] ) ) {
+			$sources[] = $site;
+		}
+		global $wpdb;
+		foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", SSAI_GSC_Import::POSTMETA ) ) as $raw ) { // phpcs:ignore WordPress.DB
+			$p = maybe_unserialize( $raw );
+			if ( is_array( $p ) && ! empty( $p['queries'] ) ) {
+				$sources[] = $p;
+			}
+		}
+		if ( ! $sources ) {
+			return new WP_Error( 'ssai_rank_noimport', 'خروجی سرچ کنسول وارد نشده است.' );
+		}
+		$stamp = md5( wp_json_encode( wp_list_pluck( $sources, 'time' ) ) );
+		if ( ! $force && get_option( 'ssai_rank_import_sync' ) === $stamp ) {
+			return 0;
+		}
+		$want = array_flip( array_keys( self::keywords() ) );
+		$best = array(); // kw|day => [ kw, day, pos, impr, clicks ].
+		foreach ( $sources as $src ) {
+			$day = '';
+			if ( ! empty( $src['dates'] ) ) {
+				$last = end( $src['dates'] );
+				$day  = isset( $last['key'] ) ? (string) $last['key'] : '';
+			}
+			if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) ) {
+				$day = gmdate( 'Y-m-d', ( ! empty( $src['time'] ) ? (int) $src['time'] : time() ) - 3 * DAY_IN_SECONDS );
+			}
+			foreach ( $src['queries'] as $q ) {
+				$k = self::norm( isset( $q['key'] ) ? $q['key'] : '' );
+				if ( ! isset( $want[ $k ] ) || empty( $q['position'] ) ) {
+					continue;
+				}
+				$key = $k . '|' . $day;
+				$imp = (int) $q['impressions'];
+				// The same keyword can be in several exports (site + page): keep the one with most impressions.
+				if ( ! isset( $best[ $key ] ) || $imp > $best[ $key ][3] ) {
+					$best[ $key ] = array( $k, $day, (float) $q['position'], $imp, (int) $q['clicks'] );
+				}
+			}
+		}
+		$t = self::table();
+		foreach ( $best as $b ) {
+			$wpdb->replace( $t, array( 'kw' => $b[0], 'day' => $b[1], 'pos' => round( $b[2], 2 ), 'impr' => $b[3], 'clicks' => $b[4] ), array( '%s', '%s', '%f', '%d', '%d' ) ); // phpcs:ignore WordPress.DB
+		}
+		update_option( 'ssai_rank_import_sync', $stamp, false );
+		self::set( array( 'last' => time(), 'error' => '' ) );
+		return count( array_unique( wp_list_pluck( $best, 0 ) ) );
+	}
+
 	public static function cron() {
 		self::install();
 		self::fetch( 6 );
@@ -322,6 +382,9 @@ class SSAI_Rank {
 			$k = self::norm( isset( $_POST['kw'] ) ? sanitize_text_field( wp_unslash( $_POST['kw'] ) ) : '' );
 			self::set( array( 'manual' => array_values( array_diff( (array) self::get( 'manual' ), array( $k ) ) ) ) );
 			$msg = 'حذف شد.';
+		} elseif ( 'import' === $do ) {
+			$n   = self::from_import( true );
+			$msg = is_wp_error( $n ) ? '✗ ' . $n->get_error_message() : '✓ جایگاه ' . $n . ' کلمه از خروجی سرچ کنسول خوانده شد.';
 		} elseif ( 'fetch' === $do ) {
 			$days = isset( $_POST['days'] ) ? min( 480, max( 3, absint( $_POST['days'] ) ) ) : 7;
 			if ( function_exists( 'set_time_limit' ) ) {
@@ -340,9 +403,13 @@ class SSAI_Rank {
 		}
 		self::install();
 		// phpcs:disable WordPress.Security.NonceVerification
+		$imported = ! SSAI_GSC::connected() && SSAI_GSC_Import::has_any();
+		if ( $imported ) {
+			self::from_import(); // Only does work when a new export was imported.
+		}
 		$o    = self::get();
 		$kws  = self::keywords();
-		$hist = self::history( 90 );
+		$hist = self::history( $imported ? 480 : 90 );
 		$sel  = isset( $_GET['kw'] ) ? self::norm( sanitize_text_field( wp_unslash( $_GET['kw'] ) ) ) : '';
 		$sort = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : 'pos';
 		$rows = array();
@@ -351,6 +418,15 @@ class SSAI_Rank {
 			$h          = isset( $hist[ $k ] ) ? $hist[ $k ] : array();
 			$now        = self::avg( $h, 7, -1 );
 			$prev       = self::avg( $h, 14, 7 );
+			$asof       = '';
+			if ( null === $now[0] && $h ) {
+				// No daily data (imported exports): the latest point is "now", the one before it the comparison.
+				$l     = end( $h );
+				$now   = array( $l[1], $l[2], $l[3] );
+				$asof  = $l[0];
+				$pp    = count( $h ) > 1 ? $h[ count( $h ) - 2 ] : null;
+				$prev  = $pp ? array( $pp[1], $pp[2], $pp[3] ) : array( null, 0, 0 );
+			}
 			$m28        = self::avg( $h, 28, -1 );
 			$p28        = self::avg( $h, 56, 28 );
 			$best       = $h ? min( wp_list_pluck( $h, 1 ) ) : null;
@@ -361,9 +437,10 @@ class SSAI_Rank {
 				'chg'   => $chg,
 				'chg28' => null !== $m28[0] && null !== $p28[0] ? $p28[0] - $m28[0] : null,
 				'best'  => $best,
-				'clk'   => $m28[1],
-				'imp'   => $m28[2],
+				'clk'   => '' !== $asof ? $now[1] : $m28[1],
+				'imp'   => '' !== $asof ? $now[2] : $m28[2],
 				'h'     => $h,
+				'asof'  => $asof,
 			);
 			if ( null !== $now[0] ) {
 				$sum['top3']  += $now[0] <= 3.5 ? 1 : 0;
@@ -402,8 +479,11 @@ class SSAI_Rank {
 			<?php if ( ! empty( $_GET['msg'] ) ) : ?>
 				<div class="notice notice-info is-dismissible"><p><?php echo esc_html( rawurldecode( sanitize_text_field( wp_unslash( $_GET['msg'] ) ) ) ); ?></p></div>
 			<?php endif; ?>
-			<?php if ( ! SSAI_GSC::connected() ) : ?>
-				<div class="notice notice-warning"><p>برای ردیابی رتبه، سرچ کنسول باید وصل باشد: <a href="<?php echo esc_url( admin_url( 'admin.php?page=smart-seo-ai-gsc' ) ); ?>">اتصال سرچ کنسول</a></p></div>
+			<?php if ( $imported ) : ?>
+				<div class="notice notice-info"><p>سرچ کنسول وصل نیست؛ جایگاه‌ها از <strong>خروجی واردشده سرچ کنسول</strong> خوانده می‌شوند. هر خروجی یک نقطه است (تاریخ زیر جایگاه = پایان بازه آن خروجی) و «تغییر» با خروجی قبلی مقایسه می‌شود. برای روند روزانه و خودکار، سرچ کنسول را <a href="<?php echo esc_url( admin_url( 'admin.php?page=smart-seo-ai-gsc' ) ); ?>">وصل کنید</a>؛ وگرنه هر چند هفته یک خروجی تازه وارد کنید.</p>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:0 0 8px"><input type="hidden" name="action" value="ssai_rank"><input type="hidden" name="do" value="import"><?php wp_nonce_field( 'ssai_rank' ); ?><button class="button">دوباره خواندن از خروجی سرچ کنسول</button></form></div>
+			<?php elseif ( ! SSAI_GSC::connected() ) : ?>
+				<div class="notice notice-warning"><p>برای ردیابی رتبه یا سرچ کنسول را <a href="<?php echo esc_url( admin_url( 'admin.php?page=smart-seo-ai-gsc' ) ); ?>">وصل کنید</a>، یا خروجی Performance سرچ کنسول را در همان صفحه وارد کنید.</p></div>
 			<?php endif; ?>
 			<p class="description">جایگاه میانگین هر کلمه در گوگل، هر روز از سرچ کنسول خوانده و ذخیره می‌شود (داده سرچ کنسول ۲ تا ۳ روز تأخیر دارد). «جایگاه فعلی» میانگین ۷ روز اخیر است و «تغییر» در مقایسه با ۷ روز قبل از آن. روزهایی که کلمه هیچ نمایشی نداشته، داده‌ای ندارند.
 				<?php if ( $o['last'] ) : ?> آخرین دریافت: <?php echo esc_html( wp_date( 'Y/m/d H:i', $o['last'] ) ); ?>.<?php endif; ?>
@@ -456,7 +536,7 @@ class SSAI_Rank {
 					<tr>
 						<td><a href="<?php echo esc_url( add_query_arg( 'kw', rawurlencode( $k ), $base ) ); ?>"><strong><?php echo esc_html( $k ); ?></strong></a>
 							<?php if ( $r['pid'] ) : ?><br><span class="description">کلمه اصلی: <a href="<?php echo esc_url( SSAI_Report::url( $r['pid'] ) ); ?>"><?php echo esc_html( get_the_title( $r['pid'] ) ); ?></a></span><?php endif; ?></td>
-						<td><?php echo null === $r['pos'] ? '<span class="description">بدون نمایش</span>' : '<strong>' . esc_html( number_format_i18n( $r['pos'], 1 ) ) . '</strong>'; ?></td>
+						<td><?php echo null === $r['pos'] ? '<span class="description">بدون نمایش</span>' : '<strong>' . esc_html( number_format_i18n( $r['pos'], 1 ) ) . '</strong>' . ( '' !== $r['asof'] ? '<br><span class="description" dir="ltr">' . esc_html( $r['asof'] ) . '</span>' : '' ); ?></td>
 						<td><?php echo $fmt( $r['chg'] ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
 						<td><?php echo $fmt( $r['chg28'] ); // phpcs:ignore WordPress.Security.EscapeOutput ?></td>
 						<td><?php echo null === $r['best'] ? '—' : esc_html( number_format_i18n( $r['best'], 1 ) ); ?></td>

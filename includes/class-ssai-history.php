@@ -142,6 +142,9 @@ class SSAI_History {
 		}
 		$v['changes'] = self::changes_on( gmdate( 'Y-m-d' ) );
 		self::put( gmdate( 'Y-m-d' ), $v );
+		if ( ! SSAI_GSC::connected() ) {
+			SSAI_Rank::from_import();
+		}
 		self::from_rank( 3 );
 		self::from_ahrefs();
 		self::from_import();
