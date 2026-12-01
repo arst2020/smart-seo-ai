@@ -203,8 +203,8 @@
 			ai.issues.forEach(function (i) {
 				ul.appendChild(el('li', { class: 'ssai-sev-' + i.severity }, [
 					el('span', { class: 'ssai-sev', text: sevName[i.severity] || i.severity }),
-					el('strong', { text: i.message }),
-					i.fix ? el('div', { class: 'ssai-fix', text: '← ' + i.fix }) : null
+					el('strong', { class: 'ssai-msgtext', text: i.message }),
+					i.fix ? el('div', { class: 'ssai-fix ssai-msgtext', text: '← ' + i.fix }) : null
 				]));
 			});
 			wrap.appendChild(ul);
@@ -577,7 +577,7 @@
 				var holder = el('div', { class: 'ssai-fix-holder' });
 				var li = el('li', { class: 'ssai-' + it.status }, [
 					el('span', { class: 'ssai-dot' }),
-					el('div', { class: 'ssai-li-body' }, [el('div', { text: it.message }), it.status !== 'good' ? fixAction(it, holder) : null, holder])
+					el('div', { class: 'ssai-li-body' }, [el('div', { class: 'ssai-msgtext', text: it.message }), it.status !== 'good' ? fixAction(it, holder) : null, holder])
 				]);
 				ul.appendChild(li);
 			});

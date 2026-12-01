@@ -239,7 +239,7 @@ class SSAI_Report {
 								continue;
 							}
 							$shown++;
-							echo '<li class="ssai-error"><span class="ssai-dot"></span>' . esc_html( $it['message'] ) . '</li>';
+							echo '<li class="ssai-error"><span class="ssai-dot"></span><span class="ssai-msgtext">' . esc_html( $it['message'] ) . '</span></li>';
 						}
 						?>
 					</ul>
@@ -257,7 +257,7 @@ class SSAI_Report {
 						<ul class="ssai-list ssai-tech">
 						<?php foreach ( $tech as $it ) : ?>
 							<li class="ssai-<?php echo esc_attr( $it['status'] ); ?>"><span class="ssai-dot"></span><div class="ssai-li-body">
-								<div><?php echo esc_html( $it['message'] ); ?></div>
+								<div class="ssai-msgtext"><?php echo esc_html( $it['message'] ); ?></div>
 								<?php if ( ! empty( $it['hint'] ) ) : ?><div class="ssai-hint"><?php echo esc_html( $it['hint'] ); ?></div><?php endif; ?>
 								<?php if ( ! empty( $it['action'] ) && SSAI_Applier::can( $post_id ) ) : ?>
 									<button type="button" class="ssai-fix-btn ssai-tech-fix" data-post="<?php echo esc_attr( $post_id ); ?>" data-kind="<?php echo esc_attr( $it['action']['kind'] ); ?>" data-confirm="<?php echo esc_attr( $it['action']['confirm'] ); ?>">🔧 <?php echo esc_html( $it['action']['label'] ); ?></button>

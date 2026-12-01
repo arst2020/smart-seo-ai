@@ -30,7 +30,7 @@ class SSAI_Analyzer {
 		return array(
 			'id'      => $id,
 			'status'  => $status, // good | warning | error
-			'message' => $msg,
+			'message' => trim( $msg ),
 			'group'   => $group,
 			'fix'     => 'good' === $status ? '' : $fix,
 			'hint'    => 'good' === $status ? '' : $hint,
@@ -424,7 +424,7 @@ class SSAI_Analyzer {
 			}
 			$items[] = $kwh
 				? self::item( 'kw_heading', 'good', 'کلمه کلیدی در زیرعنوان‌ها (H2، H3، H4) آمده است.', 'additional' )
-				: self::item( 'kw_heading', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در هیچ زیرعنوانی (H2، H3، H4) نیست. ' . ( $subs ? 'زیرعنوان‌های فعلی: ' . self::q( $subs, 5 ) . '.' : 'صفحه اصلاً زیرعنوان ندارد.' ), 'additional', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را به‌صورت طبیعی در یکی از تیترهای H2/H3 بیاور.' );
+				: self::item( 'kw_heading', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در هیچ زیرعنوانی (H2، H3، H4) نیست. ' . ( $subs ? 'زیرعنوان‌های فعلی:' . self::q( $subs, 5 ) : 'صفحه اصلاً زیرعنوان ندارد.' ), 'additional', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را به‌صورت طبیعی در یکی از تیترهای H2/H3 بیاور.' );
 
 			$kw_alt = false;
 			foreach ( $d['images'] as $img ) {
@@ -474,7 +474,7 @@ class SSAI_Analyzer {
 			}
 		}
 		if ( $images_no_alt ) {
-			$items[] = self::item( 'img_alt', 'error', sprintf( '%d تصویر از %d تصویر، متن جایگزین (alt) ندارد: %s.', $images_no_alt, count( $d['images'] ), self::q( $noalt_names, 5, 50 ) ), 'additional', 'alts' );
+			$items[] = self::item( 'img_alt', 'error', sprintf( '%d تصویر از %d تصویر، متن جایگزین (alt) ندارد:%s', $images_no_alt, count( $d['images'] ), self::q( $noalt_names, 5, 50 ) ), 'additional', 'alts' );
 		}
 
 		$ul = mb_strlen( urldecode( (string) wp_parse_url( $d['url'], PHP_URL_PATH ) ), 'UTF-8' );
@@ -557,19 +557,19 @@ class SSAI_Analyzer {
 						$dup = $pct >= 85;
 					}
 				}
-				$shown = implode( '» ، «', array_map( function ( $x ) { return mb_substr( $x, 0, 60 ); }, $list ) );
+				$shown = self::q( $list, 6, 90 );
 				$items[] = $dup
-					? self::item( 'h1', 'error', sprintf( 'صفحه %d تیتر H1 تکراری دارد%s: «%s». %s', count( $list ), $src, $shown, 'elementor' === $d['builder'] ? 'احتمالاً عنوان قالب و تیتر المنتور هر دو H1 هستند.' : 'احتمالاً عنوان قالب H1 است و همان تیتر داخل متن هم H1 گذاشته شده.' ), 'title', '', $fix_hint )
-					: self::item( 'h1', 'warning', sprintf( 'صفحه %d تیتر H1 دارد%s: «%s». هر صفحه فقط یک H1 داشته باشد.', count( $list ), $src, $shown ), 'title', '', $fix_hint );
+					? self::item( 'h1', 'error', sprintf( 'صفحه %d تیتر H1 تکراری دارد%s:%s%s', count( $list ), $src, $shown, 'elementor' === $d['builder'] ? 'احتمالاً عنوان قالب و تیتر المنتور هر دو H1 هستند.' : 'احتمالاً عنوان قالب H1 است و همان تیتر داخل متن هم H1 گذاشته شده.' ), 'title', '', $fix_hint )
+					: self::item( 'h1', 'warning', sprintf( 'صفحه %d تیتر H1 دارد%s:%sهر صفحه فقط یک H1 داشته باشد.', count( $list ), $src, $shown ), 'title', '', $fix_hint );
 			} else {
 				$items[] = self::item( 'h1', 'good', 'صفحه دقیقاً یک تیتر H1 دارد: «' . mb_substr( $list[0], 0, 60 ) . '».', 'title' );
 			}
 		} elseif ( 'elementor' === $d['builder'] ) {
 			if ( $h1 > 1 ) {
-				$items[] = self::item( 'h1', 'warning', sprintf( 'صفحه %d تیتر H1 دارد: %s. هر صفحه فقط یک H1 داشته باشد؛ بقیه را در تنظیمات ویجت به H2 تغییر دهید.', $h1, self::q( $h1_texts, 5 ) ), 'title', '', 'در المنتور روی تیتر کلیک کنید و «تگ HTML» را H2 بگذارید.' );
+				$items[] = self::item( 'h1', 'warning', sprintf( 'صفحه %d تیتر H1 دارد:%sهر صفحه فقط یک H1 داشته باشد؛ بقیه را در تنظیمات ویجت به H2 تغییر دهید.', $h1, self::q( $h1_texts, 5 ) ), 'title', '', 'در المنتور روی تیتر کلیک کنید و «تگ HTML» را H2 بگذارید.' );
 			}
 		} elseif ( $h1 > 0 ) {
-			$items[] = self::item( 'h1', 'warning', sprintf( 'متن شامل %d تیتر H1 است: %s. عنوان صفحه خودش H1 است و بهتر است در متن از H2/H3 استفاده شود.', $h1, self::q( $h1_texts, 5 ) ), 'title', 'rewrite', 'تیترهای H1 داخل متن را به H2 تبدیل کن.' );
+			$items[] = self::item( 'h1', 'warning', sprintf( 'متن شامل %d تیتر H1 است:%sعنوان صفحه خودش H1 است و بهتر است در متن از H2/H3 استفاده شود.', $h1, self::q( $h1_texts, 5 ) ), 'title', 'rewrite', 'تیترهای H1 داخل متن را به H2 تبدیل کن.' );
 		}
 
 		foreach ( self::tech_items( $post_id, $ph ) as $ti ) {
@@ -587,7 +587,7 @@ class SSAI_Analyzer {
 			}
 		}
 		$items[] = $long
-			? self::item( 'paragraphs', 'warning', sprintf( '%d پاراگراف بیش از ۱۲۰ کلمه دارد؛ پاراگراف‌های کوتاه خواناترند. شروع آن‌ها: %s', $long, self::q( $long_list, 3, 90 ) ), 'readability', 'rewrite', 'پاراگراف‌های طولانی را به پاراگراف‌های کوتاه‌تر (حداکثر ۳-۴ جمله) تقسیم کن.' )
+			? self::item( 'paragraphs', 'warning', sprintf( '%d پاراگراف بیش از ۱۲۰ کلمه دارد؛ پاراگراف‌های کوتاه خواناترند. شروع آن‌ها:%s', $long, self::q( $long_list, 3, 90 ) ), 'readability', 'rewrite', 'پاراگراف‌های طولانی را به پاراگراف‌های کوتاه‌تر (حداکثر ۳-۴ جمله) تقسیم کن.' )
 			: self::item( 'paragraphs', 'good', 'از پاراگراف‌های کوتاه استفاده کرده‌اید.', 'readability' );
 
 		$sub_all = 0;
@@ -691,14 +691,12 @@ class SSAI_Analyzer {
 		if ( ! $list ) {
 			return '';
 		}
-		$shown = array_map(
-			function ( $x ) use ( $len ) {
-				$x = trim( preg_replace( '/\s+/u', ' ', $x ) );
-				return '«' . ( mb_strlen( $x ) > $len ? mb_substr( $x, 0, $len ) . '…' : $x ) . '»';
-			},
-			array_slice( $list, 0, $max )
-		);
-		return implode( '، ', $shown ) . ( count( $list ) > $max ? ' و ' . ( count( $list ) - $max ) . ' مورد دیگر' : '' );
+		$out = '';
+		foreach ( array_slice( $list, 0, $max ) as $n => $x ) {
+			$x    = trim( preg_replace( '/\s+/u', ' ', $x ) );
+			$out .= "\n" . 'مورد ' . number_format_i18n( $n + 1 ) . ': «' . ( mb_strlen( $x ) > $len ? mb_substr( $x, 0, $len ) . '…' : $x ) . '»';
+		}
+		return $out . ( count( $list ) > $max ? "\n" . '… و ' . number_format_i18n( count( $list ) - $max ) . ' مورد دیگر' : '' ) . "\n";
 	}
 
 	/** File name of an image src, decoded. */
@@ -737,7 +735,7 @@ class SSAI_Analyzer {
 			. 'Only suggest alt texts for images listed in the input, using their exact src; include the primary keyword in at least one alt where it truly describes the image. '
 			. 'IMPORTANT: "headings" come only from the editor content; the theme usually prints the page title as the H1 outside it. "page_h1" lists the H1 tags of the PUBLISHED page (null = unknown). Never report a missing H1 when page_h1 has an entry; report multiple H1s only when page_h1 has more than one. '
 			. 'internal_links / external_links already include links found on the published page. "rule_findings" are verified checks: do not contradict them. '
-			. 'Every issue must be specific and cite its evidence from the input: quote the exact elements involved (e.g. the text of each duplicate H1, the image file names without alt, the current title or meta text with its length, the paragraph that is too long, the missing keyword). Never write a generic statement such as "duplicate H1 confuses search engines" without showing which ones. If you cannot point to concrete evidence in the input, do not report the issue. '
+			. 'Every issue must be specific and cite its evidence from the input: quote the exact elements involved (e.g. the text of each duplicate H1, the image file names without alt, the current title or meta text with its length, the paragraph that is too long, the missing keyword). Never write a generic statement such as "duplicate H1 confuses search engines" without showing which ones. If you cannot point to concrete evidence in the input, do not report the issue. When an issue involves several elements, put each one on its own line as a numbered list inside the message, e.g. "Two H1 tags:\nItem 1: «…»\nItem 2: «…»" (use \n line breaks, write "Item" in the output language, and list every element even if two texts are identical). '
 			. "Never invent facts, prices, numbers or claims about the business.\n\n" . SSAI_Guidelines::prompt();
 
 		$schema = '{"score":0-100,"summary":"2-4 sentences","issues":[{"severity":"high|medium|low","message":"problem","fix":"how to fix"}],"suggestions":{"keywords":{"primary":"","secondary":[""]},"seo_title":"","title":"page H1 title","meta_description":"","slug":"","image_alts":[{"src":"","alt":""}],"internal_link_ideas":["topic of an existing page to link to"],"content_tips":["concrete tip"]}}';
@@ -801,8 +799,8 @@ class SSAI_Analyzer {
 				$sev             = isset( $i['severity'] ) && in_array( $i['severity'], array( 'high', 'medium', 'low' ), true ) ? $i['severity'] : 'medium';
 				$out['issues'][] = array(
 					'severity' => $sev,
-					'message'  => sanitize_text_field( (string) $i['message'] ),
-					'fix'      => isset( $i['fix'] ) ? sanitize_text_field( (string) $i['fix'] ) : '',
+					'message'  => sanitize_textarea_field( (string) $i['message'] ),
+					'fix'      => isset( $i['fix'] ) ? sanitize_textarea_field( (string) $i['fix'] ) : '',
 				);
 			}
 		}

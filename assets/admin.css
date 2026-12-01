@@ -406,3 +406,6 @@
 .ssai .ssai-status-draft { background: #fcf9e8; color: #8a6d00; }
 .ssai .ssai-status-pending { background: #fef1e6; color: #a34900; }
 .ssai .ssai-status-future { background: #f0f6fc; color: #135e96; }
+
+/* Messages with numbered items: one item per line. */
+.ssai-msgtext { white-space: pre-line; }
