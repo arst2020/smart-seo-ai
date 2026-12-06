@@ -125,6 +125,7 @@ class SSAI_Schema_Builder {
 					'contentUrl'   => array( 'آدرس فایل ویدیو', 'url', 'rec' ),
 					'embedUrl'     => array( 'آدرس پخش‌کننده (یوتیوب، آپارات…)', 'url', 'rec' ),
 					'duration'     => array( 'مدت (دقیقه:ثانیه)', 'text', 'rec' ),
+					'creator'      => array( 'سازنده ویدیو (نام شخص یا کانال)', 'text', 'rec' ),
 				),
 			),
 			'Product'          => array(
@@ -332,6 +333,10 @@ class SSAI_Schema_Builder {
 				$d = self::iso_duration( isset( $f['duration'] ) ? $f['duration'] : '' );
 				if ( $d ) {
 					$n['duration'] = $d;
+				}
+				if ( ! empty( $f['creator'] ) ) {
+					// Google (Sept 2026): creator of the video — the site itself or a person / channel.
+					$n['creator'] = trim( $f['creator'] ) === trim( get_bloginfo( 'name' ) ) ? $entity : array( '@type' => 'Person', 'name' => $f['creator'] );
 				}
 				break;
 			case 'Product':

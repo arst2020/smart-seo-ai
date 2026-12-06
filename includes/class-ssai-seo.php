@@ -461,6 +461,7 @@ class SSAI_SEO {
 				}
 			}
 		}
+		$noindex = (bool) apply_filters( 'ssai_post_noindex', $noindex, $post_id );
 		return array(
 			'noindex'  => $noindex,
 			'nofollow' => in_array( 'nofollow', $r, true ),

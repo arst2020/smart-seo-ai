@@ -689,6 +689,6 @@ class SSAI_Schema {
 				}
 			}
 		}
-		return $n;
+		return class_exists( 'SSAI_Woo' ) ? SSAI_Woo::enhance( $n, $prod, $url ) : $n;
 	}
 }
