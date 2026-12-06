@@ -23,6 +23,7 @@ define( 'SSAI_URL', plugin_dir_url( __FILE__ ) );
 require_once SSAI_DIR . 'includes/class-ssai-crypt.php';
 require_once SSAI_DIR . 'includes/class-ssai-settings.php';
 require_once SSAI_DIR . 'includes/class-ssai-content.php';
+require_once SSAI_DIR . 'includes/class-ssai-persian.php';
 require_once SSAI_DIR . 'includes/class-ssai-ai-client.php';
 require_once SSAI_DIR . 'includes/class-ssai-analyzer.php';
 require_once SSAI_DIR . 'includes/class-ssai-applier.php';
@@ -115,6 +116,7 @@ add_action(
 		SSAI_Map::init();
 		SSAI_API::init();
 		SSAI_Impact::init();
+		SSAI_Persian::init();
 		new SSAI_Updater( SSAI_FILE, 'arst2020/smart-seo-ai', SSAI_VERSION, 'smart-seo-ai' );
 	}
 );

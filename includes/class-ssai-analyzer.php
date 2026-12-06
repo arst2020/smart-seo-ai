@@ -367,7 +367,7 @@ class SSAI_Analyzer {
 					$items[] = self::item( 'kw_data', 'good', sprintf( 'کلمه کلیدی اصلی در جستجوهای واقعی گوگل هست (جایگاه %s، %d نمایش).', $prim['position'], $prim['impressions'] ), 'basic' );
 				}
 			}
-			$items[] = false !== mb_strpos( $stitle, $kw )
+			$items[] = SSAI_Persian::has( $stitle, $kw )
 				? self::item( 'kw_title', 'good', 'کلمه کلیدی متمرکز در عنوان سئو آمده است.', 'basic' )
 				: self::item( 'kw_title', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در عنوان سئو نیامده. عنوان فعلی: «' . $d['seo_title'] . '».', 'basic', 'seo_title' );
 		}
@@ -381,7 +381,7 @@ class SSAI_Analyzer {
 			$items[] = self::item( 'meta_len', 'good', sprintf( 'طول توضیحات متا مناسب است (%d کاراکتر).', $ml ), 'basic' );
 		}
 		if ( $has_kw && $ml > 0 ) {
-			$items[] = false !== mb_strpos( $meta, $kw )
+			$items[] = SSAI_Persian::has( $meta, $kw )
 				? self::item( 'kw_meta', 'good', 'کلمه کلیدی متمرکز در توضیحات متا استفاده شده است.', 'basic' )
 				: self::item( 'kw_meta', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در توضیحات متا نیامده. متن فعلی: «' . $d['meta_description'] . '».', 'basic', 'meta' );
 		}
@@ -392,11 +392,11 @@ class SSAI_Analyzer {
 				: self::item( 'kw_slug', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در آدرس صفحه نیست. آدرس فعلی: «' . urldecode( $d['slug'] ) . '».', 'basic', 'slug', 'تغییر URL صفحه منتشرشده باعث ریدایرکت ۳۰۱ خودکار از آدرس قدیمی می‌شود؛ برای صفحه‌های قدیمی و پربازدید با احتیاط تغییر دهید.' );
 
 			$ten     = mb_substr( $text, 0, max( 200, (int) ( mb_strlen( $text ) * 0.1 ) ) );
-			$items[] = false !== mb_strpos( $ten, $kw )
+			$items[] = SSAI_Persian::has( $ten, $kw )
 				? self::item( 'kw_intro', 'good', 'کلمه کلیدی متمرکز در ۱۰٪ اول محتوا ظاهر می‌شود.', 'basic' )
 				: self::item( 'kw_intro', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» در ۱۰٪ اول محتوا نیامده. شروع متن: «' . wp_trim_words( $d['text'], 18, '…' ) . '»', 'basic', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را به‌صورت طبیعی در جمله اول یا پاراگراف اول بیاور.' );
 
-			$count   = $d['words'] > 0 ? mb_substr_count( $text, $kw ) : 0;
+			$count   = $d['words'] > 0 ? max( mb_substr_count( $text, $kw ), SSAI_Persian::count( $text, $kw ) ) : 0;
 			$items[] = $count > 0
 				? self::item( 'kw_content', 'good', 'کلمه کلیدی متمرکز در محتوا پیدا شد.', 'basic' )
 				: self::item( 'kw_content', 'error', 'کلمه کلیدی «' . $d['focus_keyword'] . '» حتی یک بار در متن صفحه نیامده.', 'basic', 'rewrite', 'کلمه کلیدی «' . $d['focus_keyword'] . '» را چند بار به‌صورت طبیعی در متن استفاده کن.' );
@@ -417,7 +417,7 @@ class SSAI_Analyzer {
 				if ( $h['level'] >= 2 && $h['level'] <= 4 ) {
 					$sub++;
 					$subs[] = 'H' . $h['level'] . ': ' . $h['text'];
-					if ( false !== mb_strpos( SSAI_Content::norm( $h['text'] ), $kw ) ) {
+					if ( SSAI_Persian::has( $h['text'], $kw ) ) {
 						$kwh = true;
 					}
 				}
@@ -428,7 +428,7 @@ class SSAI_Analyzer {
 
 			$kw_alt = false;
 			foreach ( $d['images'] as $img ) {
-				if ( false !== mb_strpos( SSAI_Content::norm( $img['alt'] ), $kw ) ) {
+				if ( SSAI_Persian::has( $img['alt'], $kw ) ) {
 					$kw_alt = true;
 				}
 			}
@@ -459,7 +459,7 @@ class SSAI_Analyzer {
 			// Secondary keywords.
 			foreach ( array_slice( $d['keywords'], 1 ) as $sk ) {
 				$skn     = SSAI_Content::norm( $sk );
-				$items[] = false !== mb_strpos( $text, $skn ) || false !== mb_strpos( $stitle, $skn )
+				$items[] = SSAI_Persian::has( $text, $skn ) || SSAI_Persian::has( $stitle, $skn )
 					? self::item( 'kw2_' . md5( $sk ), 'good', 'کلمه کلیدی فرعی «' . $sk . '» در محتوا آمده است.', 'additional' )
 					: self::item( 'kw2_' . md5( $sk ), 'warning', 'کلمه کلیدی فرعی «' . $sk . '» در محتوا نیامده است.', 'additional', 'rewrite', 'کلمه کلیدی فرعی «' . $sk . '» را یک یا دو بار به‌صورت طبیعی در متن بیاور.' );
 			}
@@ -609,6 +609,27 @@ class SSAI_Analyzer {
 			$items[] = $d['has_toc']
 				? self::item( 'toc', 'good', 'محتوا فهرست مطالب دارد.', 'readability' )
 				: self::item( 'toc', 'warning', 'محتوای طولانی بدون فهرست مطالب است.', 'readability', '', 'یک ویجت «فهرست مطالب» (Table of Contents) به بالای صفحه اضافه کنید.' );
+		}
+
+		/* ------------------------------------------------ Persian writing */
+		$raw_all = $d['title'] . "\n" . $d['meta_description'] . "\n" . $d['text'];
+		if ( SSAI_Persian::settings()['checks'] && SSAI_Persian::is_persian( $raw_all ) ) {
+			$fix_hint = 'در «گزارش سئوی صفحه» بخش «اصلاح نگارش فارسی» این موارد را با یک کلیک (و قابل برگشت) اصلاح می‌کند.';
+			$ar       = SSAI_Persian::arabic_count( $raw_all );
+			$items[]  = $ar
+				? self::item( 'fa_arabic', 'warning', sprintf( '%d حرف یا عدد عربی (ي، ك، ى، ٤، ٥، ٦) در عنوان، متا یا متن هست؛ گوگل و جستجوی سایت «ي» و «ی» را یکی نمی‌داند.', $ar ), 'readability', '', $fix_hint )
+				: self::item( 'fa_arabic', 'good', 'حروف فارسی درست (ی، ک) استفاده شده است.', 'readability' );
+			$zw      = SSAI_Persian::zwnj_issues( $raw_all );
+			$items[] = $zw['count'] > 2
+				? self::item( 'fa_zwnj', 'warning', sprintf( '%d نیم‌فاصله جاافتاده (مثلاً %s).', $zw['count'], self::q( $zw['examples'], 4, 30 ) ), 'readability', '', $fix_hint )
+				: self::item( 'fa_zwnj', 'good', 'نیم‌فاصله‌ها درست رعایت شده است.', 'readability' );
+			$rd = SSAI_Persian::readability( $d['text'] );
+			if ( $rd ) {
+				$msg     = sprintf( 'خوانایی متن فارسی: %d از ۱۰۰ (%s) — میانگین %s کلمه در جمله، %d٪ جمله‌های بلندتر از ۲۵ کلمه.', $rd['score'], $rd['label'], $rd['sentence'], $rd['long'] );
+				$items[] = $rd['score'] >= 60
+					? self::item( 'fa_read', 'good', $msg, 'readability' )
+					: self::item( 'fa_read', $rd['score'] >= 40 ? 'warning' : 'error', $msg, 'readability', 'rewrite', 'جمله‌های بلند را کوتاه کن (هر جمله یک ایده، حدود ۱۲ تا ۲۰ کلمه)، کلمات ساده‌تر و رایج‌تر به کار ببر و معنا را تغییر نده.' );
+			}
 		}
 
 		/* ------------------------------------------------ Score */
