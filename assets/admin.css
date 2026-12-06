@@ -409,3 +409,35 @@
 
 /* Messages with numbered items: one item per line. */
 .ssai-msgtext { white-space: pre-line; }
+
+/* Graphical site map */
+.ssai-map-card { padding: 10px 12px; }
+.ssai-map-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 8px; }
+.ssai-map-bar label { display: inline-flex; align-items: center; gap: 5px; }
+.ssai-map-bar select { min-width: 0; }
+.ssai-map-bar input[type="search"] { min-width: 170px; }
+.ssai-map-btns { margin-inline-start: auto; display: inline-flex; gap: 6px; }
+.ssai-map-body { display: flex; gap: 12px; align-items: stretch; }
+#ssai-map-cy { flex: 1 1 auto; min-width: 0; height: 72vh; min-height: 460px; border: 1px solid var(--s-line, #dcdcde); border-radius: 8px; background: var(--s-card, #fff); background-image: radial-gradient(rgba(100, 116, 139, .18) 1px, transparent 1px); background-size: 18px 18px; }
+#ssai-map-side { flex: 0 0 320px; max-height: 72vh; overflow: auto; border: 1px solid var(--s-line, #dcdcde); border-radius: 8px; padding: 10px 12px; background: var(--s-card, #fff); }
+#ssai-map-side h3 { margin: 2px 0 4px; font-size: 15px; line-height: 1.5; }
+#ssai-map-side h4 { margin: 12px 0 4px; font-size: 13px; }
+#ssai-map-side ul { margin: 0; padding-inline-start: 16px; list-style: disc; }
+#ssai-map-side li { margin: 2px 0; }
+#ssai-map-side .notice { margin: 6px 0; }
+.ssai-map-url { color: var(--s-muted, #646970); font-size: 12px; word-break: break-all; text-align: left; margin: 0 0 6px; }
+.ssai-map-kv { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.ssai-map-kv th, .ssai-map-kv td { text-align: start; padding: 3px 0; border-bottom: 1px solid var(--s-line, #f0f0f1); font-weight: 400; font-size: 12.5px; }
+.ssai-map-kv th { color: var(--s-muted, #646970); }
+.ssai-map-path { line-height: 2; }
+.ssai-map-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--s-muted, #50575e); }
+.ssai-map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ssai-map-legend i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.ssai-map-legend b { width: 18px; height: 3px; display: inline-block; border-radius: 2px; }
+.ssai-map-sep { font-weight: 600; }
+.ssai-map-flt { cursor: pointer; transition: box-shadow .15s; }
+.ssai-map-flt:hover, .ssai-map-flt:focus { box-shadow: 0 0 0 2px #2271b1; outline: none; }
+.ssai-map-flt.is-on { box-shadow: 0 0 0 2px #d63638; }
+@media (max-width: 1100px) { .ssai-map-body { flex-direction: column; } #ssai-map-side { flex-basis: auto; max-height: none; } }
+#ssai-map-note { margin: 0 0 6px; }
+#ssai-map-note:empty { display: none; }

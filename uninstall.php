@@ -17,7 +17,7 @@ delete_option( 'ssai_model_note' );
 delete_option( 'ssai_google_updates' );
 wp_clear_scheduled_hook( 'ssai_fetch_google_updates' );
 wp_clear_scheduled_hook( 'ssai_indexnow_send' );
-foreach ( array( 'ssai_observatory', 'ssai_indexnow_log', 'ssai_indexnow_queue', 'ssai_gsc_import_site', 'ssai_authority', 'ssai_backlinks', 'ssai_backlink_opr', 'ssai_site_audit', 'ssai_aeo_audit', 'ssai_llms_txt', 'ssai_redirect_map', 'ssai_migrate_report', 'ssai_migrate_compare', 'ssai_sitemap_ver', 'ssai_flush_rules', 'ssai_ahrefs', 'ssai_schema_diag' ) as $opt ) {
+foreach ( array( 'ssai_observatory', 'ssai_indexnow_log', 'ssai_indexnow_queue', 'ssai_gsc_import_site', 'ssai_authority', 'ssai_backlinks', 'ssai_backlink_opr', 'ssai_site_audit', 'ssai_aeo_audit', 'ssai_llms_txt', 'ssai_redirect_map', 'ssai_migrate_report', 'ssai_migrate_compare', 'ssai_sitemap_ver', 'ssai_flush_rules', 'ssai_ahrefs', 'ssai_schema_diag', 'ssai_site_map' ) as $opt ) {
 	delete_option( $opt );
 }
 
