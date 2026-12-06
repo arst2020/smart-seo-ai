@@ -61,6 +61,7 @@ require_once SSAI_DIR . 'includes/class-ssai-ui.php';
 require_once SSAI_DIR . 'includes/class-ssai-changelog.php';
 require_once SSAI_DIR . 'includes/class-ssai-history.php';
 require_once SSAI_DIR . 'includes/class-ssai-map.php';
+require_once SSAI_DIR . 'includes/class-ssai-api.php';
 
 register_activation_hook(
 	__FILE__,
@@ -111,6 +112,7 @@ add_action(
 		SSAI_Changelog::init();
 		SSAI_History::init();
 		SSAI_Map::init();
+		SSAI_API::init();
 		new SSAI_Updater( SSAI_FILE, 'arst2020/smart-seo-ai', SSAI_VERSION, 'smart-seo-ai' );
 	}
 );

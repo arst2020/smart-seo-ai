@@ -91,6 +91,23 @@ class SSAI_Map {
 		);
 	}
 
+	/** Read all (or only new / changed) pages in one go – used by WP-CLI. @return int pages read. */
+	public static function scan_all( $all = false ) {
+		$d   = self::data();
+		$ids = get_posts( array( 'post_type' => self::post_types(), 'post_status' => 'publish', 'posts_per_page' => self::MAX_POSTS, 'fields' => 'ids', 'has_password' => false, 'no_found_rows' => true ) );
+		$n   = 0;
+		$d['items'] = array_intersect_key( $d['items'], array_flip( $ids ) );
+		foreach ( $ids as $id ) {
+			if ( $all || empty( $d['items'][ $id ] ) || $d['items'][ $id ]['mod'] !== get_post_field( 'post_modified_gmt', $id ) ) {
+				$d['items'][ $id ] = self::scan_one( $id );
+				$n++;
+			}
+		}
+		$d['last'] = time();
+		update_option( self::OPT, $d, false );
+		return $n;
+	}
+
 	/* ------------------------------------------------------------ AJAX (batched scan) */
 
 	private static function guard() {

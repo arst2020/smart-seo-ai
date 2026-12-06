@@ -8,6 +8,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class SSAI_Content {
 
+	/** post id => unsaved editor values (title, content, slug, meta_description, focus_keyword). */
+	public static $draft = array();
+
 	const META_DESC = '_ssai_meta_description';
 	const META_KW   = '_ssai_focus_keyword';
 
@@ -229,6 +232,20 @@ class SSAI_Content {
 			return null;
 		}
 		$builder = SSAI_Elementor::is_built( $post->ID ) ? 'elementor' : ( SSAI_Avada::is_built( $post->ID ) ? 'avada' : '' );
+		$draft   = isset( self::$draft[ $post->ID ] ) ? self::$draft[ $post->ID ] : null;
+		if ( $draft ) {
+			// Unsaved editor state (block editor sidebar): check what the author sees now.
+			$post = clone $post;
+			if ( isset( $draft['title'] ) ) {
+				$post->post_title = $draft['title'];
+			}
+			if ( isset( $draft['slug'] ) && '' !== $draft['slug'] ) {
+				$post->post_name = $draft['slug'];
+			}
+			if ( '' === $builder && isset( $draft['content'] ) ) {
+				$post->post_content = $draft['content'];
+			}
+		}
 		$html    = 'elementor' === $builder ? SSAI_Elementor::html( $post->ID ) : ( 'avada' === $builder ? SSAI_Avada::html( $post->ID ) : (string) $post->post_content );
 		if ( false === stripos( $html, '<p' ) && '' !== trim( $html ) ) {
 			$html = wpautop( $html );
@@ -296,7 +313,7 @@ class SSAI_Content {
 
 		$text = self::html_to_text( $html );
 
-		return array(
+		$out = array(
 			'id'               => $post->ID,
 			'type'             => $post->post_type,
 			'status'           => $post->post_status,
@@ -321,5 +338,21 @@ class SSAI_Content {
 			'has_toc'          => $anchors >= 3 || (bool) preg_match( '/table-of-contents|ez-toc|rank-math-toc|wp-block-rank-math-toc|lwptoc|"widgetType":"table-of-contents"/i', $html . ( 'elementor' === $builder ? (string) get_post_meta( $post->ID, '_elementor_data', true ) : '' ) ),
 			'paragraphs'       => $paragraphs,
 		);
+		if ( $draft ) {
+			foreach ( array( 'meta_description', 'focus_keyword' ) as $f ) {
+				if ( isset( $draft[ $f ] ) ) {
+					$out[ $f ] = (string) $draft[ $f ];
+				}
+			}
+			if ( isset( $draft['focus_keyword'] ) ) {
+				$out['keywords'] = self::split_keywords( $draft['focus_keyword'] );
+			}
+		}
+		return $out;
+	}
+
+	/** True while a draft (unsaved editor state) is being checked for this post. */
+	public static function has_draft( $post_id ) {
+		return isset( self::$draft[ (int) $post_id ] );
 	}
 }

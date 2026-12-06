@@ -308,7 +308,7 @@ class SSAI_Analyzer {
 
 		// The saved content can miss what the page really shows (Elementor loop grids, global widgets,
 		// shortcodes); the published page fills those gaps.
-		$ph       = self::page_h1s( $post_id, $live );
+		$ph       = SSAI_Content::has_draft( $post_id ) ? null : self::page_h1s( $post_id, $live );
 		$live_txt = '';
 		$d['page_h1'] = $ph ? array_values( (array) $ph['h1'] ) : null;
 		if ( $ph && ! empty( $ph['main'] ) ) {
