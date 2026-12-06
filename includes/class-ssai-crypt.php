@@ -20,8 +20,10 @@ class SSAI_Crypt {
 	/** option => secret fields ("a.*.b" = field b of every item in array a). */
 	public static function fields() {
 		return array(
-			'ssai_settings' => array( 'api_key', 'psi_key', 'opr_key', 'moz_token', 'bing_key', 'tg_token', 'backup.*.key' ),
+			'ssai_settings' => array( 'api_key', 'psi_key', 'opr_key', 'moz_token', 'backup.*.key' ),
 			'ssai_gsc'      => array( 'sa_json', 'client_secret', 'refresh_token' ),
+			'ssai_weekly'   => array( 'tg_token' ),
+			'ssai_bing'     => array( 'key' ),
 		);
 	}
 

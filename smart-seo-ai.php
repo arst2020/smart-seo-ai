@@ -66,6 +66,7 @@ require_once SSAI_DIR . 'includes/class-ssai-api.php';
 require_once SSAI_DIR . 'includes/class-ssai-impact.php';
 require_once SSAI_DIR . 'includes/class-ssai-decay.php';
 require_once SSAI_DIR . 'includes/class-ssai-woo.php';
+require_once SSAI_DIR . 'includes/class-ssai-weekly.php';
 
 register_activation_hook(
 	__FILE__,
@@ -76,7 +77,7 @@ register_activation_hook(
 	}
 );
 register_deactivation_hook( __FILE__, array( 'SSAI_Guidelines', 'deactivate' ) );
-register_deactivation_hook( __FILE__, function () { wp_clear_scheduled_hook( 'ssai_rank_daily' ); wp_clear_scheduled_hook( 'ssai_history_daily' ); } );
+register_deactivation_hook( __FILE__, function () { wp_clear_scheduled_hook( 'ssai_rank_daily' ); wp_clear_scheduled_hook( 'ssai_history_daily' ); wp_clear_scheduled_hook( 'ssai_weekly_report' ); } );
 
 add_action( 'plugins_loaded', array( 'SSAI_Crypt', 'init' ), 0 );
 
@@ -120,6 +121,7 @@ add_action(
 		SSAI_Impact::init();
 		SSAI_Decay::init();
 		SSAI_Woo::init();
+		SSAI_Weekly::init();
 		SSAI_Persian::init();
 		new SSAI_Updater( SSAI_FILE, 'arst2020/smart-seo-ai', SSAI_VERSION, 'smart-seo-ai' );
 	}
