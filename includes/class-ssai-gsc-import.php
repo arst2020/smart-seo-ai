@@ -383,6 +383,12 @@ class SSAI_GSC_Import {
 			if ( null === $p['prev'] && isset( $old['pages'][ $url ]['position'] ) ) {
 				$p['prev'] = $old['pages'][ $url ]['position'];
 			}
+			// Without a comparison export, the previous import is the "before" for content-decay checks.
+			if ( ! isset( $p['prev_clicks'] ) && isset( $old['pages'][ $url ]['clicks'] ) ) {
+				$p['prev_clicks']   = (int) $old['pages'][ $url ]['clicks'];
+				$p['prev_impr']     = (int) $old['pages'][ $url ]['impressions'];
+				$p['prev_from_old'] = 1;
+			}
 		}
 		unset( $p );
 		$new['prev_totals'] = isset( $old['totals'] ) ? $old['totals'] : null;
