@@ -20,6 +20,7 @@ define( 'SSAI_FILE', __FILE__ );
 define( 'SSAI_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SSAI_URL', plugin_dir_url( __FILE__ ) );
 
+require_once SSAI_DIR . 'includes/class-ssai-crypt.php';
 require_once SSAI_DIR . 'includes/class-ssai-settings.php';
 require_once SSAI_DIR . 'includes/class-ssai-content.php';
 require_once SSAI_DIR . 'includes/class-ssai-ai-client.php';
@@ -71,6 +72,8 @@ register_activation_hook(
 );
 register_deactivation_hook( __FILE__, array( 'SSAI_Guidelines', 'deactivate' ) );
 register_deactivation_hook( __FILE__, function () { wp_clear_scheduled_hook( 'ssai_rank_daily' ); wp_clear_scheduled_hook( 'ssai_history_daily' ); } );
+
+add_action( 'plugins_loaded', array( 'SSAI_Crypt', 'init' ), 0 );
 
 add_action(
 	'plugins_loaded',
