@@ -1711,8 +1711,13 @@ class SSAI_Studio {
 		<section class="ssai-card">
 			<h2>موضوع خودم</h2>
 			<form id="ssai-cs-new" class="ssai-cs-grid">
-				<label>موضوع یا عنوان <input type="text" name="topic" class="regular-text" required placeholder="مثلاً: لمینت دندان چیست"></label>
-				<label>کلمه کلیدی اصلی <input type="text" name="keyword" class="regular-text" placeholder="لمینت دندان"></label>
+				<?php
+				// Prefilled from other screens (topical map gaps): ?topic=…&keyword=…
+				$pre_t = isset( $_GET['topic'] ) ? sanitize_text_field( wp_unslash( $_GET['topic'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+				$pre_k = isset( $_GET['keyword'] ) ? sanitize_text_field( wp_unslash( $_GET['keyword'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+				?>
+				<label>موضوع یا عنوان <input type="text" name="topic" class="regular-text" required placeholder="مثلاً: لمینت دندان چیست" value="<?php echo esc_attr( $pre_t ); ?>"></label>
+				<label>کلمه کلیدی اصلی <input type="text" name="keyword" class="regular-text" placeholder="لمینت دندان" value="<?php echo esc_attr( $pre_k ); ?>"></label>
 				<label>نوع <select name="type"><option value="article">مقاله وبلاگ</option><option value="service">صفحه خدمات</option></select></label>
 				<label>خروجی <select name="mode"><option value="page">صفحه (پیش‌نویس وردپرس)</option><option value="section">سکشن HTML (فقط کپی کد)</option></select></label>
 				<button class="button button-primary">ساخت و رفتن به مرحله سرفصل</button>

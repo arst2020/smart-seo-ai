@@ -441,3 +441,10 @@
 @media (max-width: 1100px) { .ssai-map-body { flex-direction: column; } #ssai-map-side { flex-basis: auto; max-height: none; } }
 #ssai-map-note { margin: 0 0 6px; }
 #ssai-map-note:empty { display: none; }
+
+/* Topical map */
+.ssai-topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 0 16px; }
+.ssai-topic h2 .description { font-size: 12px; font-weight: 400; }
+.ssai-topic h3 { font-size: 13px; margin: 12px 0 4px; }
+.ssai-topic ul { margin: 0; padding-inline-start: 18px; list-style: disc; }
+.ssai-topic-q { columns: 2; font-size: 12px; }

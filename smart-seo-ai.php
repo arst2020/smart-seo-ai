@@ -67,6 +67,7 @@ require_once SSAI_DIR . 'includes/class-ssai-impact.php';
 require_once SSAI_DIR . 'includes/class-ssai-decay.php';
 require_once SSAI_DIR . 'includes/class-ssai-woo.php';
 require_once SSAI_DIR . 'includes/class-ssai-weekly.php';
+require_once SSAI_DIR . 'includes/class-ssai-topics.php';
 
 register_activation_hook(
 	__FILE__,
@@ -122,6 +123,7 @@ add_action(
 		SSAI_Decay::init();
 		SSAI_Woo::init();
 		SSAI_Weekly::init();
+		SSAI_Topics::init();
 		SSAI_Persian::init();
 		new SSAI_Updater( SSAI_FILE, 'arst2020/smart-seo-ai', SSAI_VERSION, 'smart-seo-ai' );
 	}
