@@ -25,6 +25,7 @@ require_once SSAI_DIR . 'includes/class-ssai-settings.php';
 require_once SSAI_DIR . 'includes/class-ssai-content.php';
 require_once SSAI_DIR . 'includes/class-ssai-persian.php';
 require_once SSAI_DIR . 'includes/class-ssai-ai-client.php';
+require_once SSAI_DIR . 'includes/class-ssai-ai-usage.php';
 require_once SSAI_DIR . 'includes/class-ssai-analyzer.php';
 require_once SSAI_DIR . 'includes/class-ssai-applier.php';
 require_once SSAI_DIR . 'includes/class-ssai-admin.php';

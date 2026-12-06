@@ -1007,6 +1007,7 @@ class SSAI_Analyzer {
 		if ( ! isset( $tasks[ $target ] ) ) {
 			return new WP_Error( 'ssai_bad_target', 'این مورد با هوش مصنوعی قابل رفع نیست.' );
 		}
+		$tasks[ $target ] .= SSAI_AI_Usage::extra( $target );
 
 		$other_kw = array();
 		if ( 'keywords' === $target ) {
@@ -1096,6 +1097,10 @@ class SSAI_Analyzer {
 	 */
 	public static function ai_rewrite( $post_id, $instructions = '', $link_ideas = array() ) {
 		SSAI_AI_Client::$min_timeout = 180;
+		$own = SSAI_AI_Usage::settings()['extra'];
+		if ( ! empty( $own['rewrite'] ) ) {
+			$instructions = trim( $own['rewrite'] . "\n" . $instructions );
+		}
 		$d = SSAI_Content::data( $post_id );
 		if ( ! $d ) {
 			return new WP_Error( 'ssai_no_post', 'نوشته پیدا نشد.' );

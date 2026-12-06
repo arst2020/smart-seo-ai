@@ -19,6 +19,9 @@ class SSAI_AI_Client {
 	/** Long jobs (full rewrites) raise this so slow free models get enough time. */
 	public static $min_timeout = 0;
 
+	/** Tokens [in, out] reported by the service for the last call. */
+	public static $last_usage = array( 0, 0 );
+
 	/**
 	 * Main service first, then the enabled backup services. A backup is tried when the previous one is
 	 * out of quota, unpaid, region-blocked, has a bad key or is down; such a service then rests for a while.
@@ -27,6 +30,15 @@ class SSAI_AI_Client {
 		$cands = SSAI_Settings::chain();
 		if ( ! $cands ) {
 			return new WP_Error( 'ssai_no_key', 'کلید API هوش مصنوعی در تنظیمات افزونه وارد نشده است.' );
+		}
+		$system .= SSAI_AI_Usage::extra( 'global' );
+		$cached  = SSAI_AI_Usage::cached( $system, $user, $json );
+		if ( null !== $cached ) {
+			return $cached;
+		}
+		$allowed = SSAI_AI_Usage::allowed();
+		if ( is_wp_error( $allowed ) ) {
+			return $allowed;
 		}
 		// Services resting after a failure go to the end of the queue (still used if nothing else works).
 		$ready = array();
@@ -41,13 +53,16 @@ class SSAI_AI_Client {
 		$cands  = array_merge( $ready, $rest );
 		$errors = array();
 		foreach ( $cands as $c ) {
-			$r = self::call( $c, $system, $user, $json );
+			self::$last_usage = array( 0, 0 );
+			$r                = self::call( $c, $system, $user, $json );
+			SSAI_AI_Usage::record( $c['provider'], is_wp_error( $r ), self::$last_usage[0], self::$last_usage[1] );
 			if ( ! is_wp_error( $r ) && $json && null === self::parse_json( $r ) ) {
 				$r = new WP_Error( 'ssai_bad_json', 'پاسخ قالب JSON معتبر نداشت («' . mb_substr( trim( wp_strip_all_tags( $r ) ), 0, 80 ) . '…»).', array( 'next' => true ) );
 			}
 			if ( ! is_wp_error( $r ) ) {
 				self::$used = $c['provider'];
 				update_option( 'ssai_ai_last', array( 'provider' => $c['provider'], 'model' => $c['model'], 'time' => time(), 'fallback' => $c['provider'] !== SSAI_Settings::get( 'provider' ) ), false );
+				SSAI_AI_Usage::store( $system, $user, $json, $r );
 				return $r;
 			}
 			$data   = $r->get_error_data();
@@ -162,6 +177,9 @@ class SSAI_AI_Client {
 		$code = (int) wp_remote_retrieve_response_code( $res );
 		$raw  = (string) wp_remote_retrieve_body( $res );
 		$data = json_decode( $raw, true );
+		if ( is_array( $data ) ) {
+			self::$last_usage = SSAI_AI_Usage::tokens( $data );
+		}
 
 		if ( $code < 200 || $code >= 300 ) {
 			$msg = '';
