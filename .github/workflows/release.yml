@@ -1,0 +1,59 @@
+# Builds and signs the plugin zip when the "release" branch changes, and publishes it as a GitHub release.
+# The plugin's updater installs only zips whose signature matches its public key.
+# Needs the repository secret SSAI_SIGNING_KEY (Settings > Secrets and variables > Actions).
+name: Release
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: sodium
+          coverage: none
+
+      - name: Read version
+        id: v
+        run: |
+          VER=$(grep -m1 -E '^\s*\*\s*Version:' smart-seo-ai.php | sed -E 's/.*Version:\s*([0-9.]+).*/\1/')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VER" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; else echo "exists=0" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Lint
+        if: steps.v.outputs.exists == '0'
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Build zip
+        if: steps.v.outputs.exists == '0'
+        run: |
+          mkdir -p build/smart-seo-ai
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'tests' --exclude 'tools' --exclude 'build' --exclude '.gitignore' ./ build/smart-seo-ai/
+          cd build && zip -qr smart-seo-ai.zip smart-seo-ai
+
+      - name: Sign
+        if: steps.v.outputs.exists == '0'
+        run: php tools/sign-release.php build/smart-seo-ai.zip "${{ steps.v.outputs.version }}"
+        env:
+          SSAI_SIGNING_KEY: ${{ secrets.SSAI_SIGNING_KEY }}
+
+      - name: Publish release
+        if: steps.v.outputs.exists == '0'
+        run: |
+          VER="${{ steps.v.outputs.version }}"
+          awk -v v="$VER" 'index($0,"= " v " ")==1{f=1;next} /^= [0-9]/{if(f)exit} f' readme.txt > notes.md
+          gh release create "v$VER" build/smart-seo-ai.zip build/smart-seo-ai.zip.sig --target "$GITHUB_SHA" --title "$VER" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

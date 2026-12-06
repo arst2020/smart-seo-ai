@@ -1,11 +1,13 @@
 <?php
 /**
- * Self-update from GitHub (works with private repositories via a read-only token).
+ * Self-update from GitHub releases, signed.
  *
- * New versions are published by pushing to the "release" branch (the Version: header of the
- * main plugin file on that branch is the available version). WordPress then shows the normal
- * "update available" notice and the plugin can be updated from Plugins / Dashboard → Updates,
- * including WordPress auto-updates.
+ * Pushing to the "release" branch runs .github/workflows/release.yml, which builds the zip, signs it
+ * (Ed25519, secret SSAI_SIGNING_KEY) and publishes it as a GitHub release "vX.Y.Z" with the files
+ * smart-seo-ai.zip and smart-seo-ai.zip.sig. The plugin offers the newest release and, before
+ * installing, checks that the zip's SHA-256 and version are signed by one of the public keys below.
+ * A zip that is unsigned, modified, or signed for another version is refused, so a stolen GitHub
+ * account alone cannot push code to the sites.
  *
  * Token: define( 'SSAI_GITHUB_TOKEN', 'github_pat_…' ) in wp-config.php, or enter it on the plugin's
  * "به‌روزرسانی" page. A fine-grained token with "Contents: Read-only" on this one repository is enough.
@@ -13,6 +15,10 @@
 defined( 'ABSPATH' ) || exit;
 
 class SSAI_Updater {
+
+	/** Public keys (base64 Ed25519) whose signatures are accepted. Add a new key here to rotate. */
+	const KEYS = array( '2iuyV2mZLrECjSBfOKdJUhHYq5HLc4aCxCcbhW/5mi4=' );
+	const ASSET = 'smart-seo-ai.zip';
 
 	private $file;
 	private $basename;
@@ -48,6 +54,7 @@ class SSAI_Updater {
 		add_filter( 'plugins_api', array( $this, 'plugin_info' ), 20, 3 );
 		add_filter( 'http_request_args', array( $this, 'auth_download' ), 10, 2 );
 		add_filter( 'upgrader_source_selection', array( $this, 'fix_folder' ), 10, 4 );
+		add_filter( 'upgrader_pre_download', array( $this, 'verified_download' ), 10, 4 );
 		add_action( 'upgrader_process_complete', array( $this, 'purge' ), 10, 2 );
 		add_filter( 'plugin_action_links_' . $this->basename, array( $this, 'action_link' ) );
 		add_action( 'admin_menu', array( $this, 'menu' ), 99 );
@@ -155,16 +162,31 @@ class SSAI_Updater {
 		if ( ! $force && is_array( $c ) ) {
 			return isset( $c['error'] ) ? new WP_Error( 'gh_cached', $c['error'] ) : $c;
 		}
-		$ref  = rawurlencode( $this->branch );
-		$main = $this->api( '/contents/' . rawurlencode( basename( $this->file ) ) . '?ref=' . $ref, true );
-		if ( is_wp_error( $main ) || ! preg_match( '/^[ \t\/*#@]*Version:\s*([0-9][0-9A-Za-z.\-]*)/mi', (string) $main, $m ) ) {
-			$err = is_wp_error( $main ) ? $this->diagnose( $main ) : 'شماره نسخه در فایل اصلی افزونه پیدا نشد.';
+		$rel = $this->api( '/releases/latest' );
+		if ( is_wp_error( $rel ) ) {
+			$err = false !== strpos( $rel->get_error_message(), 'پیدا نشد' ) ? 'هنوز هیچ نسخه امضاشده‌ای (GitHub Release) منتشر نشده است.' : $this->diagnose( $rel );
 			set_site_transient( $this->cache, array( 'error' => $err ), 30 * MINUTE_IN_SECONDS );
 			return new WP_Error( 'gh_none', $err );
 		}
+		$zip = '';
+		$sig = '';
+		foreach ( isset( $rel['assets'] ) ? (array) $rel['assets'] : array() as $a ) {
+			if ( self::ASSET === $a['name'] ) {
+				$zip = $a['browser_download_url'];
+			} elseif ( self::ASSET . '.sig' === $a['name'] ) {
+				$sig = $a['browser_download_url'];
+			}
+		}
+		if ( ! preg_match( '/^v?(\d+(?:\.\d+)+)$/', isset( $rel['tag_name'] ) ? (string) $rel['tag_name'] : '', $m ) || ! $zip || ! $sig ) {
+			$err = 'آخرین نسخه گیت‌هاب فایل zip یا امضای آن را ندارد؛ به‌روزرسانی امضانشده نصب نمی‌شود.';
+			set_site_transient( $this->cache, array( 'error' => $err ), 30 * MINUTE_IN_SECONDS );
+			return new WP_Error( 'gh_unsigned', $err );
+		}
+		$ref  = rawurlencode( $rel['tag_name'] );
 		$best = array(
 			'version' => $m[1],
-			'zip'     => 'https://api.github.com/repos/' . $this->repo . '/zipball/' . $ref,
+			'zip'     => $zip,
+			'sig'     => $sig,
 			'notes'   => array(),
 		);
 		if ( version_compare( $best['version'], $this->version, '>' ) && class_exists( 'SSAI_Changelog' ) ) {
@@ -222,6 +244,68 @@ class SSAI_Updater {
 			return 'توکن مخزن را می‌بیند ولی اجازه «Contents: Read-only» ندارد (یا شاخه ' . $this->branch . ' وجود ندارد). در تنظیمات توکن، بخش Permissions ← Repository permissions، گزینه Contents را روی Read-only بگذارید و ذخیره کنید.';
 		}
 		return 'توکن مخزن و شاخه را می‌بیند ولی خواندن فایل ممکن نشد؛ اجازه «Contents: Read-only» را بررسی کنید. (' . $error->get_error_message() . ')';
+	}
+
+	/* ---------------- Signature check ---------------- */
+
+	/**
+	 * Check a downloaded zip against its signature file.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function verify( $file, $sig_json, $min_version ) {
+		if ( ! function_exists( 'sodium_crypto_sign_verify_detached' ) ) {
+			return new WP_Error( 'ssai_sig', 'افزونه sodium در PHP این سرور نیست؛ امضای به‌روزرسانی قابل بررسی نیست.' );
+		}
+		$s = json_decode( (string) $sig_json, true );
+		if ( ! is_array( $s ) || empty( $s['version'] ) || empty( $s['sha256'] ) || empty( $s['sig'] ) ) {
+			return new WP_Error( 'ssai_sig', 'فایل امضای به‌روزرسانی نامعتبر است.' );
+		}
+		$sha = hash_file( 'sha256', $file );
+		if ( ! hash_equals( (string) $s['sha256'], (string) $sha ) ) {
+			return new WP_Error( 'ssai_sig', 'فایل دانلودشده با امضا یکی نیست (دستکاری شده یا ناقص است)؛ نصب نشد.' );
+		}
+		if ( ! version_compare( (string) $s['version'], (string) $min_version, '>' ) ) {
+			return new WP_Error( 'ssai_sig', 'نسخه امضاشده از نسخه نصب‌شده جدیدتر نیست؛ نصب نشد.' );
+		}
+		$sig = base64_decode( (string) $s['sig'], true );
+		$msg = "smart-seo-ai\n" . $s['version'] . "\n" . $sha;
+		foreach ( self::KEYS as $k ) {
+			$pk = base64_decode( $k, true );
+			if ( $sig && $pk && SODIUM_CRYPTO_SIGN_BYTES === strlen( $sig ) && SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES === strlen( $pk ) && sodium_crypto_sign_verify_detached( $sig, $msg, $pk ) ) {
+				return true;
+			}
+		}
+		return new WP_Error( 'ssai_sig', 'امضای به‌روزرسانی معتبر نیست؛ نصب نشد.' );
+	}
+
+	/** Download our package ourselves and install it only if the signature checks out. */
+	public function verified_download( $reply, $package, $upgrader, $hook_extra = array() ) {
+		$prefix = 'https://github.com/' . $this->repo . '/releases/download/';
+		$ours   = ( isset( $hook_extra['plugin'] ) && $hook_extra['plugin'] === $this->basename ) || 0 === strpos( (string) $package, $prefix );
+		if ( false !== $reply || ! $ours ) {
+			return $reply;
+		}
+		if ( 0 !== strpos( (string) $package, $prefix ) || ! preg_match( '#/' . preg_quote( self::ASSET, '#' ) . '$#', (string) $package ) ) {
+			return new WP_Error( 'ssai_sig', 'بسته به‌روزرسانی از نسخه امضاشده گیت‌هاب نیست؛ نصب نشد.' );
+		}
+		if ( ! function_exists( 'download_url' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		$sig = wp_remote_get( $package . '.sig', array( 'timeout' => 20 ) );
+		if ( is_wp_error( $sig ) || 200 !== (int) wp_remote_retrieve_response_code( $sig ) ) {
+			return new WP_Error( 'ssai_sig', 'فایل امضای به‌روزرسانی دریافت نشد.' );
+		}
+		$file = download_url( $package, 300 );
+		if ( is_wp_error( $file ) ) {
+			return $file;
+		}
+		$ok = self::verify( $file, wp_remote_retrieve_body( $sig ), $this->version );
+		if ( is_wp_error( $ok ) ) {
+			wp_delete_file( $file );
+			return $ok;
+		}
+		return $file;
 	}
 
 	/* ---------------- WordPress update hooks ---------------- */
