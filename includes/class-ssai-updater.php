@@ -253,7 +253,7 @@ class SSAI_Updater {
 	 *
 	 * @return true|WP_Error
 	 */
-	public static function verify( $file, $sig_json, $min_version ) {
+	public static function verify( $file, $sig_json, $min_version, $keys = null ) {
 		if ( ! function_exists( 'sodium_crypto_sign_verify_detached' ) ) {
 			return new WP_Error( 'ssai_sig', 'افزونه sodium در PHP این سرور نیست؛ امضای به‌روزرسانی قابل بررسی نیست.' );
 		}
@@ -270,7 +270,7 @@ class SSAI_Updater {
 		}
 		$sig = base64_decode( (string) $s['sig'], true );
 		$msg = "smart-seo-ai\n" . $s['version'] . "\n" . $sha;
-		foreach ( self::KEYS as $k ) {
+		foreach ( null === $keys ? self::KEYS : (array) $keys as $k ) {
 			$pk = base64_decode( $k, true );
 			if ( $sig && $pk && SODIUM_CRYPTO_SIGN_BYTES === strlen( $sig ) && SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES === strlen( $pk ) && sodium_crypto_sign_verify_detached( $sig, $msg, $pk ) ) {
 				return true;

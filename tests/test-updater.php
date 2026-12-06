@@ -1,0 +1,20 @@
+<?php
+require_once SSAI_DIR . 'includes/class-ssai-updater.php';
+$kp  = sodium_crypto_sign_keypair();
+$pub = base64_encode( sodium_crypto_sign_publickey( $kp ) );
+$zip = tempnam( sys_get_temp_dir(), 'ssai' );
+file_put_contents( $zip, random_bytes( 4000 ) );
+putenv( 'SSAI_SIGNING_KEY=' . base64_encode( sodium_crypto_sign_secretkey( $kp ) ) );
+exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( SSAI_DIR . 'tools/sign-release.php' ) . ' ' . escapeshellarg( $zip ) . ' 3.0.0', $out, $rc );
+eq( $rc, 0, 'sign script runs' );
+$sig = (string) @file_get_contents( $zip . '.sig' );
+ok( true === SSAI_Updater::verify( $zip, $sig, '2.0.0', array( $pub ) ), 'valid signature accepted' );
+ok( is_wp_error( SSAI_Updater::verify( $zip, $sig, '3.0.0', array( $pub ) ) ), 'same version refused' );
+ok( is_wp_error( SSAI_Updater::verify( $zip, $sig, '2.0.0' ) ), 'other key refused' );
+$j            = json_decode( $sig, true );
+$j['version'] = '9.9.9';
+ok( is_wp_error( SSAI_Updater::verify( $zip, json_encode( $j ), '2.0.0', array( $pub ) ) ), 'tampered version refused' );
+file_put_contents( $zip, 'x', FILE_APPEND );
+ok( is_wp_error( SSAI_Updater::verify( $zip, $sig, '2.0.0', array( $pub ) ) ), 'modified zip refused' );
+@unlink( $zip );
+@unlink( $zip . '.sig' );
