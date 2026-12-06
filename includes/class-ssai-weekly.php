@@ -121,6 +121,13 @@ class SSAI_Weekly {
 				$d['changes'] += $c['time'] >= time() - 7 * DAY_IN_SECONDS ? 1 : 0;
 			}
 		}
+		$d['bing'] = null;
+		if ( class_exists( 'SSAI_Bing' ) && SSAI_Bing::connected() ) {
+			$b = SSAI_Bing::data();
+			if ( ! is_wp_error( $b ) ) {
+				$d['bing'] = $b['totals'];
+			}
+		}
 		$a          = SSAI_Site::cached_audit();
 		$d['audit'] = $a ? array( 'score' => $a['avg_score'], 'errors' => $a['with_err'], 'orphans' => count( $a['orphans'] ), 'broken' => count( $a['broken'] ), 'time' => $a['time'] ) : null;
 		return $d;
@@ -170,6 +177,10 @@ class SSAI_Weekly {
 			}
 		} else {
 			$L[] = array( 'سرچ کنسول وصل نیست؛ آمار کلیک و نمایش در گزارش نیست.', 'muted' );
+		}
+		if ( ! empty( $d['bing'] ) ) {
+			$L[] = array( 'بینگ (۲۸ روز اخیر)', 'h2' );
+			$L[] = array( sprintf( 'کلیک: %s (%s)، نمایش: %s (%s)', $n( $d['bing']['now'][0] ), self::pct( $d['bing']['prev'][0], $d['bing']['now'][0] ), $n( $d['bing']['now'][1] ), self::pct( $d['bing']['prev'][1], $d['bing']['now'][1] ) ), '' );
 		}
 		if ( $d['404'] ) {
 			$L[] = array( 'خطاهای ۴۰۴ تازه این هفته', 'h2' );
