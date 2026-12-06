@@ -142,6 +142,10 @@ class SSAI_Guidelines {
 			}
 			$out .= "\nRecent official Google Search ranking updates (keep the advice consistent with them):\n" . implode( "\n", $lines );
 		}
+		$impact = class_exists( 'SSAI_Impact' ) ? SSAI_Impact::prompt() : '';
+		if ( '' !== $impact ) {
+			$out .= "\n" . $impact;
+		}
 		return $out;
 	}
 }
