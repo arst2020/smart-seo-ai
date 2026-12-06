@@ -149,7 +149,7 @@ class SSAI_Weekly {
 		$L   = array();
 		$n   = function ( $x, $dec = 0 ) { return number_format_i18n( $x, $dec ); };
 		$L[] = array( 'گزارش هفتگی سئو — ' . $d['site'], 'h' );
-		$L[] = array( wp_date( 'Y/m/d' ), 'muted' );
+		$L[] = array( SSAI_Persian::display_date( 'Y/m/d' ), 'muted' );
 		if ( $d['gsc'] ) {
 			$a   = $d['gsc']['prev'];
 			$b   = $d['gsc']['now'];
@@ -191,7 +191,7 @@ class SSAI_Weekly {
 		$L[] = array( 'کارهای این هفته', 'h2' );
 		$L[] = array( sprintf( 'تغییرهای تأییدشده: %s', $n( $d['changes'] ) ), '' );
 		if ( $d['audit'] ) {
-			$L[] = array( sprintf( 'آخرین بررسی کل سایت (%s): امتیاز میانگین %s، %s صفحه با خطا، %s صفحه یتیم، %s لینک خراب', wp_date( 'Y/m/d', $d['audit']['time'] ), $n( $d['audit']['score'] ), $n( $d['audit']['errors'] ), $n( $d['audit']['orphans'] ), $n( $d['audit']['broken'] ) ), '' );
+			$L[] = array( sprintf( 'آخرین بررسی کل سایت (%s): امتیاز میانگین %s، %s صفحه با خطا، %s صفحه یتیم، %s لینک خراب', SSAI_Persian::display_date( 'Y/m/d', $d['audit']['time'] ), $n( $d['audit']['score'] ), $n( $d['audit']['errors'] ), $n( $d['audit']['orphans'] ), $n( $d['audit']['broken'] ) ), '' );
 		}
 		return $L;
 	}

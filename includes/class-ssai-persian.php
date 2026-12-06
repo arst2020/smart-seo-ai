@@ -273,6 +273,11 @@ class SSAI_Persian {
 		return self::fa_locale() ? self::digits( $out ) : $out;
 	}
 
+	/** Date for reports and messages outside the plugin screens: Jalali when that setting is on. */
+	public static function display_date( $format, $ts = null ) {
+		return self::settings()['jalali'] ? self::date( $format, $ts ) : wp_date( $format, $ts );
+	}
+
 	private static function fa_locale() {
 		return 0 === strpos( function_exists( 'get_user_locale' ) ? get_user_locale() : 'fa_IR', 'fa' );
 	}
