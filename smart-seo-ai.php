@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Smart SEO AI Assistant
  * Description:       ساخت NFPSMART — افزونه کامل سئو با هوش مصنوعی رایگان: عنوان و متا، Schema (کسب‌وکار، مقاله، محصول ووکامرس)، نقشه سایت، ریدایرکت و ۴۰۴، Breadcrumb، بررسی محتوا، AEO/GEO، سرچ کنسول و بک‌لینک؛ سازگار با المنتور و WPML/Polylang؛ جایگزین Rank Math با انتقال اطلاعات. همه تغییرات فقط با تأیید مدیر.
- * Version:           3.0.0
+ * Version:           3.0.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            ARST (NFPSMART)
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SSAI_VERSION', '3.0.0' );
+define( 'SSAI_VERSION', '3.0.1' );
 define( 'SSAI_FILE', __FILE__ );
 define( 'SSAI_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SSAI_URL', plugin_dir_url( __FILE__ ) );
@@ -71,6 +71,7 @@ require_once SSAI_DIR . 'includes/class-ssai-weekly.php';
 require_once SSAI_DIR . 'includes/class-ssai-topics.php';
 require_once SSAI_DIR . 'includes/class-ssai-bing.php';
 require_once SSAI_DIR . 'includes/class-ssai-more.php';
+require_once SSAI_DIR . 'includes/class-ssai-schema-bulk.php';
 
 register_activation_hook(
 	__FILE__,
@@ -129,6 +130,7 @@ add_action(
 		SSAI_Topics::init();
 		SSAI_Bing::init();
 		SSAI_More::init();
+		SSAI_Schema_Bulk::init();
 		SSAI_Persian::init();
 		new SSAI_Updater( SSAI_FILE, 'arst2020/smart-seo-ai', SSAI_VERSION, 'smart-seo-ai' );
 	}

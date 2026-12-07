@@ -23,7 +23,10 @@ function wp_parse_args( $a, $d ) { return array_merge( $d, (array) $a ); }
 function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
 function home_url( $p = '' ) { return 'https://www.example.ir' . $p; }
 function admin_url( $p = '' ) { return 'https://www.example.ir/wp-admin/' . $p; }
-function add_query_arg( $a, $u ) { return $u . '?' . http_build_query( $a ); }
+function add_query_arg( ...$x ) {
+	if ( is_array( $x[0] ) ) { $a = $x[0]; $u = isset( $x[1] ) ? $x[1] : ''; } else { $a = array( $x[0] => $x[1] ); $u = isset( $x[2] ) ? $x[2] : ''; }
+	return $u . ( false === strpos( $u, '?' ) ? '?' : '&' ) . http_build_query( $a );
+}
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_url( $s ) { return (string) $s; }
