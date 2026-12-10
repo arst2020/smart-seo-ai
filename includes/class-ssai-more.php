@@ -106,6 +106,7 @@ class SSAI_More {
 					'on'       => $on( 'on' ),
 					'email'    => $on( 'email' ),
 					'emails'   => isset( $in['emails'] ) ? sanitize_text_field( $in['emails'] ) : '',
+					'ai'       => $on( 'ai' ),
 					'tg'       => $on( 'tg' ),
 					'tg_token' => '' === $tok ? ( empty( $in['tg_clear'] ) ? $old['tg_token'] : '' ) : $tok,
 					'tg_chat'  => isset( $in['tg_chat'] ) ? preg_replace( '/[^0-9@A-Za-z_\-]/', '', (string) $in['tg_chat'] ) : '',
@@ -233,6 +234,7 @@ class SSAI_More {
 			echo '<p class="description">' . esc_html( 'آخرین ارسال: ' . wp_date( 'Y/m/d H:i', $last['time'] ) . ( $last['errors'] ? ' — ' . implode( ' ', $last['errors'] ) : '' ) ) . '</p>';
 		}
 		echo '</td></tr>';
+		echo '<tr><th>تحلیل هوش مصنوعی</th><td>' . self::cb( 'ai', (bool) $s['ai'], 'خلاصه «گزارش تحلیلی هوشمند» ۷ روز اخیر و ۳ کار مهم در گزارش بیاید' ) . '<p class="description">هر هفته یک درخواست به سرویس هوش مصنوعی فرستاده می‌شود.</p></td></tr>'; // phpcs:ignore
 		echo '<tr><th>ایمیل</th><td>' . self::cb( 'email', (bool) $s['email'], 'ارسال با ایمیل' ) . '<br><input type="text" name="s[emails]" class="large-text" dir="ltr" value="' . esc_attr( $s['emails'] ) . '" placeholder="' . esc_attr( get_option( 'admin_email' ) ) . '"><p class="description">چند ایمیل را با ویرگول جدا کنید؛ خالی = ایمیل مدیر سایت.</p></td></tr>'; // phpcs:ignore
 		echo '<tr><th>تلگرام</th><td>' . self::cb( 'tg', (bool) $s['tg'], 'ارسال به تلگرام' ) . '<p><input type="password" name="s[tg_token]" class="regular-text" dir="ltr" autocomplete="off" placeholder="' . ( '' !== $s['tg_token'] ? '•••••••• (ذخیره شده)' : 'توکن ربات از ‎@BotFather' ) . '"> ' . ( '' !== $s['tg_token'] ? self::cb( 'tg_clear', false, 'حذف توکن' ) : '' ) . '</p><p><input type="text" name="s[tg_chat]" class="regular-text" dir="ltr" value="' . esc_attr( $s['tg_chat'] ) . '" placeholder="Chat ID یا ‎@channel"></p><p class="description">یک ربات با ‎@BotFather بسازید، به آن پیام بدهید (یا در کانال مدیرش کنید) و شناسه چت را وارد کنید. اگر سرور سایت در ایران است، به api.telegram.org دسترسی ندارد.</p></td></tr>'; // phpcs:ignore
 	}
@@ -316,6 +318,15 @@ class SSAI_More {
 		}
 		$g        = SSAI_Map::graph();
 		$d['map'] = $g ? $g['stats'] : null;
+		$ins = SSAI_Insight::latest( 28 );
+		if ( ( ! $ins || $ins['time'] < time() - 7 * DAY_IN_SECONDS ) && SSAI_Settings::chain() ) {
+			if ( function_exists( 'set_time_limit' ) ) {
+				@set_time_limit( 300 ); // phpcs:ignore
+			}
+			$new = SSAI_Insight::generate( 28 );
+			$ins = is_wp_error( $new ) ? $ins : $new;
+		}
+		$d['insight'] = $ins;
 		foreach ( SSAI_Impact::changes( 1000 ) as $c ) {
 			$d['changes'] += $c['time'] >= time() - 28 * DAY_IN_SECONDS ? 1 : 0;
 		}
@@ -349,6 +360,9 @@ h1 { font-size: 22px; margin: 0; } h2 { font-size: 16px; color: <?php echo esc_a
 .up { color: #1e7e34; } .down { color: #b32d2e; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #eef0f2; } th { background: #f6f7f7; }
 .bar { display: flex; gap: 8px; justify-content: center; margin: 16px; } .bar button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 0; background: <?php echo esc_attr( $c ); ?>; color: #fff; cursor: pointer; }
+.ssai-insight h3 { font-size: 14px; margin: 14px 0 6px; } .ssai-insight-sum { background: #f6f7fb; border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.9; }
+.ssai-insight-item { margin: 0 0 8px; font-size: 13px; line-height: 1.8; } .ssai-insight-conf { font-size: 11px; border: 1px solid; border-radius: 99px; padding: 0 6px; }
+.ssai-insight-ev { color: #646970; font-size: 12px; } .ssai-insight-actions li { margin-bottom: 8px; font-size: 13px; line-height: 1.8; } .ssai-insight .button { display: none; }
 footer { margin-top: 28px; font-size: 12px; color: #8c8f94; text-align: center; }
 @media print { body { background: #fff; } .page { box-shadow: none; margin: 0; max-width: none; } .bar { display: none; } }
 </style></head><body>
@@ -387,6 +401,10 @@ footer { margin-top: 28px; font-size: 12px; color: #8c8f94; text-align: center; 
 			<tr><td><?php echo esc_html( rawurldecode( (string) wp_parse_url( $p['url'], PHP_URL_PATH ) ) ); ?></td><td><?php echo $n( $p['clicks'] ); // phpcs:ignore ?></td><td class="<?php echo $p['clicks'] >= $p['prev_clicks'] ? 'up' : 'down'; ?>"><?php echo esc_html( $pct( $p['prev_clicks'], $p['clicks'] ) ); ?></td></tr>
 		<?php endforeach; ?>
 		</tbody></table>
+	<?php endif; ?>
+	<?php if ( ! empty( $d['insight'] ) ) : ?>
+		<h2>تحلیل و پیشنهاد</h2>
+		<?php echo SSAI_Insight::render( $d['insight'], false ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 	<?php endif; ?>
 	<?php if ( $d['audit'] || $d['map'] ) : ?>
 		<h2>سلامت سئوی سایت</h2>

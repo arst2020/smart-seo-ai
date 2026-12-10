@@ -25,6 +25,7 @@ class SSAI_Weekly {
 				'tg'       => 0,
 				'tg_token' => '',
 				'tg_chat'  => '',
+				'ai'       => 1, // Add the AI analysis (summary + top actions).
 				'day'      => 6, // 0 = Sunday … 6 = Saturday.
 				'hour'     => 9,
 			)
@@ -128,6 +129,11 @@ class SSAI_Weekly {
 				$d['bing'] = $b['totals'];
 			}
 		}
+		$d['insight'] = null;
+		if ( self::settings()['ai'] && class_exists( 'SSAI_Insight' ) && SSAI_Settings::chain() ) {
+			$ins          = SSAI_Insight::generate( 7 );
+			$d['insight'] = is_wp_error( $ins ) ? array( 'تحلیل هوش مصنوعی ساخته نشد: ' . $ins->get_error_message() ) : SSAI_Insight::brief( $ins, 3 );
+		}
 		$a          = SSAI_Site::cached_audit();
 		$d['audit'] = $a ? array( 'score' => $a['avg_score'], 'errors' => $a['with_err'], 'orphans' => count( $a['orphans'] ), 'broken' => count( $a['broken'] ), 'time' => $a['time'] ) : null;
 		return $d;
@@ -188,6 +194,12 @@ class SSAI_Weekly {
 				$L[] = array( sprintf( '• %s (%s بار)', rawurldecode( $r->uri ), $n( $r->hits ) ), '' );
 			}
 		}
+		if ( ! empty( $d['insight'] ) ) {
+			$L[] = array( 'تحلیل هوش مصنوعی و کارهای پیشنهادی', 'h2' );
+			foreach ( $d['insight'] as $x ) {
+				$L[] = array( $x, '' );
+			}
+		}
 		$L[] = array( 'کارهای این هفته', 'h2' );
 		$L[] = array( sprintf( 'تغییرهای تأییدشده: %s', $n( $d['changes'] ) ), '' );
 		if ( $d['audit'] ) {
@@ -208,7 +220,7 @@ class SSAI_Weekly {
 				$out .= '<div' . ( isset( $c[ $l[1] ] ) ? ' style="color:' . $c[ $l[1] ] . '"' : '' ) . '>' . esc_html( $l[0] ) . '</div>';
 			}
 		}
-		$out .= '<p style="margin-top:18px"><a href="' . esc_url( admin_url( 'admin.php?page=smart-seo-ai' ) ) . '">داشبورد Smart SEO AI</a></p></div>';
+		$out .= '<p style="margin-top:18px"><a href="' . esc_url( admin_url( 'admin.php?page=smart-seo-ai-insight&days=7' ) ) . '">گزارش تحلیلی کامل</a> | <a href="' . esc_url( admin_url( 'admin.php?page=smart-seo-ai' ) ) . '">داشبورد</a></p></div>';
 		return $out;
 	}
 

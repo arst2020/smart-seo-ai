@@ -448,3 +448,14 @@
 .ssai-topic h3 { font-size: 13px; margin: 12px 0 4px; }
 .ssai-topic ul { margin: 0; padding-inline-start: 18px; list-style: disc; }
 .ssai-topic-q { columns: 2; font-size: 12px; }
+
+/* AI analysis report */
+.ssai-insight h3 { font-size: 15px; margin: 18px 0 8px; }
+.ssai-insight-sum { background: var(--s-soft, #f6f7fb); border-radius: 10px; padding: 12px 14px; font-size: 14px; line-height: 2; }
+.ssai-insight ul { list-style: disc; padding-inline-start: 20px; }
+.ssai-insight-item { border-inline-start: 3px solid var(--s-line, #dcdcde); padding: 4px 10px; margin: 0 0 10px; line-height: 1.9; }
+.ssai-insight-conf { font-size: 11px; border: 1px solid; border-radius: 99px; padding: 0 7px; margin-inline-start: 6px; }
+.ssai-insight-ev { color: var(--s-muted, #646970); font-size: 12px; }
+.ssai-insight-how { margin: 2px 0 4px; }
+.ssai-insight-actions li { margin-bottom: 12px; line-height: 1.9; }
+@media print { #adminmenumain, #wpadminbar, #wpfooter, .ssai-report > .ssai-card:first-of-type, .notice { display: none !important; } #wpcontent { margin: 0 !important; } }
