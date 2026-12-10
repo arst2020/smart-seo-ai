@@ -12,7 +12,7 @@
  * @package SmartSEOAI\Relay
  */
 
-define( 'SSAI_RELAY_VERSION', '1.0.0' );
+define( 'SSAI_RELAY_VERSION', '1.1.0' );
 define( 'SSAI_RELAY_SCOPE', 'https://www.googleapis.com/auth/webmasters.readonly' );
 define( 'SSAI_RELAY_TOKEN', 'https://oauth2.googleapis.com/token' );
 define( 'SSAI_RELAY_API', 'https://www.googleapis.com/webmasters/v3' );
@@ -28,10 +28,31 @@ if ( ! defined( 'SSAI_RELAY_LIB' ) ) {
 function ssai_relay_main() {
 	header( 'X-Content-Type-Options: nosniff' );
 	header( 'Cache-Control: no-store' );
-	$cfg = ssai_relay_config();
+	header( 'X-Frame-Options: DENY' );
+	$cfg    = ssai_relay_config();
+	$method = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+	$action = isset( $_GET['a'] ) ? (string) $_GET['a'] : '';
 
-	if ( 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET' ) ) {
+	// Browser pages: status, Google sign-in and its return.
+	if ( 'POST' !== $method || '' !== $action ) {
 		header( 'Content-Type: text/html; charset=utf-8' );
+		if ( is_array( $cfg ) && 'oauth' === $cfg['auth'] ) {
+			if ( 'POST' === $method && in_array( $action, array( 'connect', 'disconnect' ), true ) ) {
+				$r = ssai_relay_oauth_action( $cfg, $action, isset( $_POST['password'] ) ? (string) $_POST['password'] : '' );
+				if ( isset( $r['redirect'] ) ) {
+					header( 'Location: ' . $r['redirect'], true, 302 );
+					return;
+				}
+				echo ssai_relay_home( $cfg, $r['msg'], ! empty( $r['error'] ) ); // phpcs:ignore
+				return;
+			}
+			if ( isset( $_GET['state'] ) && ( isset( $_GET['code'] ) || isset( $_GET['error'] ) ) ) {
+				$r = ssai_relay_oauth_callback( $cfg, (string) $_GET['state'], isset( $_GET['code'] ) ? (string) $_GET['code'] : '', isset( $_GET['error'] ) ? (string) $_GET['error'] : '', isset( $_COOKIE['ssai_relay_state'] ) ? (string) $_COOKIE['ssai_relay_state'] : '' );
+				setcookie( 'ssai_relay_state', '', time() - 3600, '/', '', true, true );
+				echo ssai_relay_home( $cfg, $r['msg'], ! empty( $r['error'] ) ); // phpcs:ignore
+				return;
+			}
+		}
 		echo ssai_relay_home( $cfg ); // phpcs:ignore
 		return;
 	}
@@ -55,26 +76,72 @@ function ssai_relay_out( $code, $data ) {
 	echo json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 }
 
-/** @return array|string Config, or an error message when it is missing or invalid. */
-function ssai_relay_config() {
-	$file = __DIR__ . '/config.php';
+/**
+ * Reads config.php.
+ *
+ * @param string|null $file For tests.
+ * @return array|string Config, or a message saying what is wrong.
+ */
+function ssai_relay_config( $file = null ) {
+	$file = null === $file ? __DIR__ . '/config.php' : $file;
 	if ( ! is_file( $file ) ) {
-		return 'not configured';
+		return 'not configured (config.php not found)';
 	}
 	$cfg = include $file;
 	if ( ! is_array( $cfg ) ) {
 		return 'config.php must return an array';
 	}
-	$cfg += array( 'service_account' => '', 'clients' => array(), 'data_dir' => __DIR__ . '/data', 'cache_minutes' => 60 );
+	$cfg += array( 'service_account' => '', 'oauth' => array(), 'admin_password' => '', 'auth' => '', 'public_url' => '', 'clients' => array(), 'data_dir' => dirname( $file ) . '/data', 'cache_minutes' => 60 );
+
+	// Service account: JSON text, array, or path of the JSON file.
 	$sa = $cfg['service_account'];
-	if ( is_string( $sa ) && '' !== $sa && '{' !== substr( ltrim( $sa ), 0, 1 ) && is_file( $sa ) ) {
-		$sa = (string) file_get_contents( $sa );
+	if ( is_string( $sa ) && '' !== trim( $sa ) && '{' !== substr( ltrim( $sa ), 0, 1 ) ) {
+		$path = trim( $sa );
+		if ( ! file_exists( $path ) ) {
+			return 'service account file not found: ' . $path . ' (check the folder and the exact file name)';
+		}
+		if ( ! is_readable( $path ) ) {
+			return 'service account file exists but PHP cannot read it: ' . $path . ' (set permission 640 or 644, owner = the site user)';
+		}
+		$sa = (string) file_get_contents( $path );
 	}
-	$sa = is_array( $sa ) ? $sa : json_decode( (string) $sa, true );
-	if ( ! is_array( $sa ) || empty( $sa['client_email'] ) || empty( $sa['private_key'] ) ) {
-		return 'service account key missing or invalid';
+	if ( is_string( $sa ) && '' !== trim( $sa ) ) {
+		$sa = json_decode( $sa, true );
+		if ( ! is_array( $sa ) ) {
+			return 'service account JSON is not valid JSON (' . json_last_error_msg() . ')';
+		}
+	}
+	if ( is_array( $sa ) && $sa ) {
+		if ( empty( $sa['client_email'] ) || empty( $sa['private_key'] ) ) {
+			return 'service account JSON has no client_email or private_key';
+		}
+		if ( ! openssl_pkey_get_private( $sa['private_key'] ) ) {
+			return 'service account private_key is damaged (copy it again exactly, or use the file path)';
+		}
+	} else {
+		$sa = null;
 	}
 	$cfg['service_account'] = $sa;
+
+	// Google sign-in (OAuth) as an alternative to the service account.
+	$o             = is_array( $cfg['oauth'] ) ? $cfg['oauth'] : array();
+	$cfg['oauth']  = ! empty( $o['client_id'] ) && ! empty( $o['client_secret'] ) ? array( 'client_id' => trim( (string) $o['client_id'] ), 'client_secret' => trim( (string) $o['client_secret'] ) ) : null;
+	if ( ! $sa && ! $cfg['oauth'] ) {
+		return 'no Google access in config.php: set service_account, or oauth client_id and client_secret';
+	}
+	$cfg['auth'] = in_array( $cfg['auth'], array( 'service', 'oauth' ), true ) ? $cfg['auth'] : ( $sa ? 'service' : 'oauth' );
+	if ( 'service' === $cfg['auth'] && ! $sa ) {
+		return 'auth is "service" but service_account is empty';
+	}
+	if ( 'oauth' === $cfg['auth'] ) {
+		if ( ! $cfg['oauth'] ) {
+			return 'auth is "oauth" but oauth client_id / client_secret are empty';
+		}
+		if ( strlen( (string) $cfg['admin_password'] ) < 12 ) {
+			return 'admin_password (at least 12 characters) is required for Google sign-in';
+		}
+	}
+
 	$clients = array();
 	foreach ( (array) $cfg['clients'] as $name => $c ) {
 		$c = is_array( $c ) ? $c : array( 'key' => (string) $c );
@@ -93,12 +160,138 @@ function ssai_relay_config() {
 	return $cfg;
 }
 
-function ssai_relay_home( $cfg ) {
-	$ok   = is_array( $cfg );
-	$body = $ok
-		? '<p>✓ Ready. This address is the relay URL for Smart SEO AI.</p>'
-		: '<p>Not ready: ' . htmlspecialchars( $cfg ) . '.</p><p>Copy <code>config.sample.php</code> to <code>config.php</code> and fill it in. A fresh random key you can use:</p><p><code>' . bin2hex( random_bytes( 24 ) ) . '</code></p>';
-	return '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Smart SEO AI relay</title><body style="font:15px system-ui;max-width:640px;margin:40px auto;padding:0 16px"><h1>Smart SEO AI — Search Console relay ' . SSAI_RELAY_VERSION . '</h1>' . $body . '</body>';
+function ssai_relay_h( $s ) {
+	return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' );
+}
+
+/** Public address of the relay; also the OAuth redirect URI. */
+function ssai_relay_self_url( $cfg ) {
+	if ( is_array( $cfg ) && '' !== (string) $cfg['public_url'] ) {
+		return rtrim( (string) $cfg['public_url'], '/' ) . '/';
+	}
+	$https = ( ! empty( $_SERVER['HTTPS'] ) && 'off' !== $_SERVER['HTTPS'] ) || ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) );
+	$host  = isset( $_SERVER['HTTP_HOST'] ) ? preg_replace( '/[^a-z0-9.:\-]/i', '', $_SERVER['HTTP_HOST'] ) : 'localhost';
+	$dir   = isset( $_SERVER['SCRIPT_NAME'] ) ? rtrim( str_replace( '\\', '/', dirname( $_SERVER['SCRIPT_NAME'] ) ), '/' ) : '';
+	return ( $https ? 'https' : 'http' ) . '://' . $host . $dir . '/';
+}
+
+function ssai_relay_home( $cfg, $msg = '', $is_error = false ) {
+	$css  = 'font:15px/1.6 system-ui;max-width:700px;margin:40px auto;padding:0 16px';
+	$note = '' === $msg ? '' : '<p style="padding:10px 14px;border-radius:6px;background:' . ( $is_error ? '#fde8e8' : '#e6f4ea' ) . '">' . ssai_relay_h( $msg ) . '</p>';
+	if ( ! is_array( $cfg ) ) {
+		$body = '<p><strong>Not ready:</strong> ' . ssai_relay_h( $cfg ) . '.</p><p>Copy <code>config.sample.php</code> to <code>config.php</code> and fill it in. A fresh random key you can use:</p><p><code>' . bin2hex( random_bytes( 24 ) ) . '</code></p>';
+	} elseif ( 'service' === $cfg['auth'] ) {
+		$body = '<p>✓ <strong>Ready.</strong> Google access: service account <code>' . ssai_relay_h( $cfg['service_account']['client_email'] ) . '</code>. This address is the relay URL for Smart SEO AI.</p>';
+	} else {
+		$t    = ssai_relay_store_get( $cfg, 'oauth' );
+		$url  = ssai_relay_h( ssai_relay_self_url( $cfg ) );
+		$form = function ( $a, $label ) use ( $url ) {
+			return '<form method="post" action="' . $url . '?a=' . $a . '" style="margin:12px 0"><input type="password" name="password" placeholder="admin_password" required autocomplete="current-password" style="padding:6px"> <button style="padding:6px 12px">' . $label . '</button></form>';
+		};
+		if ( $t && ! empty( $t['refresh'] ) ) {
+			$body = '<p>✓ <strong>Ready.</strong> Google access: signed in as <code>' . ssai_relay_h( $t['email'] ? $t['email'] : 'Google account' ) . '</code> since ' . gmdate( 'Y-m-d', (int) $t['at'] ) . ' (UTC). This address is the relay URL for Smart SEO AI.</p>'
+				. ( ! empty( $t['error'] ) ? '<p style="color:#b32d2e">Last Google error: ' . ssai_relay_h( $t['error'] ) . ' — sign in again.</p>' : '' )
+				. '<details><summary>Sign in again / disconnect</summary>' . $form( 'connect', 'Sign in with Google again' ) . $form( 'disconnect', 'Disconnect' ) . '</details>';
+		} else {
+			$body = '<p><strong>Not connected to Google yet.</strong> Sign in with the Google account that has access to your Search Console properties. Access is read-only.</p>' . $form( 'connect', 'Sign in with Google' );
+		}
+		$body .= '<p style="color:#555;font-size:13px">Redirect URI for the OAuth client in Google Cloud: <code>' . $url . '</code></p>';
+	}
+	return '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smart SEO AI relay</title><body style="' . $css . '"><h1 style="font-size:22px">Smart SEO AI — Search Console relay ' . SSAI_RELAY_VERSION . '</h1>' . $note . $body . '</body>';
+}
+
+/* ------------------------------------------------------------------ Google sign-in (OAuth) */
+
+/** Too many wrong passwords in 15 minutes locks the sign-in page for the rest of that window. */
+function ssai_relay_password_ok( $cfg, $password ) {
+	$l = ssai_relay_store_get( $cfg, 'lock' );
+	$l = $l && time() - $l['since'] < 900 ? $l : array( 'since' => time(), 'n' => 0 );
+	if ( $l['n'] >= 10 ) {
+		return 'Too many wrong passwords. Try again in 15 minutes.';
+	}
+	if ( hash_equals( (string) $cfg['admin_password'], (string) $password ) ) {
+		return true;
+	}
+	$l['n']++;
+	ssai_relay_store_put( $cfg, 'lock', $l );
+	if ( ! defined( 'SSAI_RELAY_LIB' ) ) {
+		sleep( 2 );
+	}
+	return 'Wrong password.';
+}
+
+/** @return array [ 'redirect' => url ] or [ 'msg' => text, 'error' => bool ] */
+function ssai_relay_oauth_action( $cfg, $action, $password ) {
+	$ok = ssai_relay_password_ok( $cfg, $password );
+	if ( true !== $ok ) {
+		return array( 'msg' => $ok, 'error' => true );
+	}
+	if ( 'disconnect' === $action ) {
+		$t = ssai_relay_store_get( $cfg, 'oauth' );
+		if ( $t && ! empty( $t['refresh'] ) ) {
+			ssai_relay_http( 'POST', 'https://oauth2.googleapis.com/revoke', http_build_query( array( 'token' => $t['refresh'] ) ), array( 'Content-Type: application/x-www-form-urlencoded' ) );
+		}
+		ssai_relay_store_put( $cfg, 'oauth', array() );
+		ssai_relay_store_put( $cfg, 'token', array( 'tok' => '', 'exp' => 0 ) );
+		return array( 'msg' => 'Disconnected from Google.', 'error' => false );
+	}
+	$state = bin2hex( random_bytes( 16 ) );
+	ssai_relay_store_put( $cfg, 'state', array( 's' => hash( 'sha256', $state ), 'exp' => time() + 900 ) );
+	if ( ! defined( 'SSAI_RELAY_LIB' ) ) {
+		setcookie( 'ssai_relay_state', $state, time() + 900, '/', '', true, true );
+	}
+	$q = array(
+		'client_id'     => $cfg['oauth']['client_id'],
+		'redirect_uri'  => ssai_relay_self_url( $cfg ),
+		'response_type' => 'code',
+		'scope'         => SSAI_RELAY_SCOPE . ' openid email',
+		'access_type'   => 'offline',
+		'prompt'        => 'consent',
+		'state'         => $state,
+	);
+	return array( 'redirect' => 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query( $q ), 'state' => $state );
+}
+
+/** Google's return after sign-in. */
+function ssai_relay_oauth_callback( $cfg, $state, $code, $error, $cookie ) {
+	$s = ssai_relay_store_get( $cfg, 'state' );
+	ssai_relay_store_put( $cfg, 'state', array() );
+	if ( ! $s || empty( $s['s'] ) || $s['exp'] < time() || ! hash_equals( $s['s'], hash( 'sha256', $state ) ) || ! hash_equals( $state, $cookie ) ) {
+		return array( 'msg' => 'Sign-in request expired or did not start here. Try again.', 'error' => true );
+	}
+	if ( '' !== $error ) {
+		return array( 'msg' => 'Google did not give access: ' . $error, 'error' => true );
+	}
+	$r = ssai_relay_http(
+		'POST',
+		SSAI_RELAY_TOKEN,
+		http_build_query(
+			array(
+				'code'          => $code,
+				'client_id'     => $cfg['oauth']['client_id'],
+				'client_secret' => $cfg['oauth']['client_secret'],
+				'redirect_uri'  => ssai_relay_self_url( $cfg ),
+				'grant_type'    => 'authorization_code',
+			)
+		),
+		array( 'Content-Type: application/x-www-form-urlencoded' )
+	);
+	$d = json_decode( $r['body'], true );
+	if ( 200 !== $r['status'] || empty( $d['access_token'] ) ) {
+		return array( 'msg' => 'Google sign-in failed (' . $r['status'] . '): ' . ssai_relay_gmsg( $d, $r ), 'error' => true );
+	}
+	if ( empty( $d['refresh_token'] ) ) {
+		return array( 'msg' => 'Google returned no refresh token. Remove this app at myaccount.google.com/permissions and sign in again.', 'error' => true );
+	}
+	$email = '';
+	if ( ! empty( $d['id_token'] ) ) {
+		$p     = explode( '.', $d['id_token'] );
+		$claim = isset( $p[1] ) ? json_decode( base64_decode( strtr( $p[1], '-_', '+/' ) ), true ) : null;
+		$email = is_array( $claim ) && isset( $claim['email'] ) ? (string) $claim['email'] : '';
+	}
+	ssai_relay_store_put( $cfg, 'oauth', array( 'refresh' => $d['refresh_token'], 'email' => $email, 'at' => time(), 'error' => '' ) );
+	ssai_relay_store_put( $cfg, 'token', array( 'tok' => $d['access_token'], 'by' => 'oauth', 'exp' => time() + (int) ( isset( $d['expires_in'] ) ? $d['expires_in'] : 3600 ) ) );
+	return array( 'msg' => 'Connected to Google' . ( $email ? ' as ' . $email : '' ) . '. The relay is ready.', 'error' => false );
 }
 
 /* ------------------------------------------------------------------ Request handling */
@@ -137,7 +330,7 @@ function ssai_relay_handle( $cfg, $raw, $time, $sig, $now = null ) {
 			if ( is_array( $t ) && isset( $t['error'] ) ) {
 				return array( 502, array( 'ok' => false, 'error' => $t['error'] ) );
 			}
-			return array( 200, array( 'ok' => true, 'data' => array( 'version' => SSAI_RELAY_VERSION, 'account' => $cfg['service_account']['client_email'], 'client' => $client['name'], 'sites' => $client['sites'] ) ) );
+			return array( 200, array( 'ok' => true, 'data' => array( 'version' => SSAI_RELAY_VERSION, 'account' => ssai_relay_account( $cfg ), 'client' => $client['name'], 'sites' => $client['sites'] ) ) );
 
 		case 'sites':
 			$r = ssai_relay_cached( $cfg, 'GET', SSAI_RELAY_API . '/sites', null, 'sites' );
@@ -167,6 +360,14 @@ function ssai_relay_handle( $cfg, $raw, $time, $sig, $now = null ) {
 			return ssai_relay_cached( $cfg, 'POST', SSAI_RELAY_INSPECT, $body, 'i|' . $site );
 	}
 	return array( 400, array( 'ok' => false, 'error' => 'unknown operation' ) );
+}
+
+function ssai_relay_account( $cfg ) {
+	if ( 'service' === $cfg['auth'] ) {
+		return $cfg['service_account']['client_email'];
+	}
+	$o = ssai_relay_store_get( $cfg, 'oauth' );
+	return 'Google sign-in' . ( $o && ! empty( $o['email'] ) ? ': ' . $o['email'] : '' );
 }
 
 function ssai_relay_site_ok( $client, $site ) {
@@ -200,8 +401,11 @@ function ssai_relay_cached( $cfg, $method, $url, $body, $scope ) {
 /** @return string|array access token, or [ 'error' => message ] */
 function ssai_relay_token( $cfg ) {
 	$t = ssai_relay_store_get( $cfg, 'token' );
-	if ( $t && $t['exp'] > time() + 60 ) {
+	if ( $t && ! empty( $t['tok'] ) && $t['exp'] > time() + 60 && ( ! isset( $t['by'] ) || $t['by'] === $cfg['auth'] ) ) {
 		return $t['tok'];
+	}
+	if ( 'oauth' === $cfg['auth'] ) {
+		return ssai_relay_oauth_token( $cfg );
 	}
 	$sa  = $cfg['service_account'];
 	$b64 = function ( $s ) {
@@ -219,7 +423,32 @@ function ssai_relay_token( $cfg ) {
 	if ( 200 !== $r['status'] || empty( $d['access_token'] ) ) {
 		return array( 'error' => 'Google token request failed (' . $r['status'] . '): ' . ssai_relay_gmsg( $d, $r ) );
 	}
-	ssai_relay_store_put( $cfg, 'token', array( 'tok' => $d['access_token'], 'exp' => $now + (int) ( isset( $d['expires_in'] ) ? $d['expires_in'] : 3600 ) ) );
+	ssai_relay_store_put( $cfg, 'token', array( 'tok' => $d['access_token'], 'by' => 'service', 'exp' => $now + (int) ( isset( $d['expires_in'] ) ? $d['expires_in'] : 3600 ) ) );
+	return $d['access_token'];
+}
+
+/** Access token from the stored Google sign-in. @return string|array */
+function ssai_relay_oauth_token( $cfg ) {
+	$o = ssai_relay_store_get( $cfg, 'oauth' );
+	if ( ! $o || empty( $o['refresh'] ) ) {
+		return array( 'error' => 'relay is not signed in to Google yet: open the relay address in a browser and sign in' );
+	}
+	$r = ssai_relay_http( 'POST', SSAI_RELAY_TOKEN, http_build_query( array( 'grant_type' => 'refresh_token', 'refresh_token' => $o['refresh'], 'client_id' => $cfg['oauth']['client_id'], 'client_secret' => $cfg['oauth']['client_secret'] ) ), array( 'Content-Type: application/x-www-form-urlencoded' ) );
+	$d = json_decode( $r['body'], true );
+	if ( 200 !== $r['status'] || empty( $d['access_token'] ) ) {
+		$msg = 'Google token request failed (' . $r['status'] . '): ' . ssai_relay_gmsg( $d, $r );
+		if ( is_array( $d ) && isset( $d['error'] ) && 'invalid_grant' === $d['error'] ) {
+			$msg        = 'Google sign-in has expired or was revoked: open the relay address in a browser and sign in again';
+			$o['error'] = $msg;
+			ssai_relay_store_put( $cfg, 'oauth', $o );
+		}
+		return array( 'error' => $msg );
+	}
+	if ( ! empty( $o['error'] ) ) {
+		$o['error'] = '';
+		ssai_relay_store_put( $cfg, 'oauth', $o );
+	}
+	ssai_relay_store_put( $cfg, 'token', array( 'tok' => $d['access_token'], 'by' => 'oauth', 'exp' => time() + (int) ( isset( $d['expires_in'] ) ? $d['expires_in'] : 3600 ) ) );
 	return $d['access_token'];
 }
 

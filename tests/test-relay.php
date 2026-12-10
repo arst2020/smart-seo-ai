@@ -22,6 +22,7 @@ openssl_pkey_export( $pk, $pem );
 $dir = sys_get_temp_dir() . '/ssai-relay-test-' . getmypid();
 $key = str_repeat( 'k', 40 );
 $cfg = array(
+	'auth'            => 'service',
 	'service_account' => array( 'client_email' => 'relay@p.iam.gserviceaccount.com', 'private_key' => $pem ),
 	'clients'         => array( array( 'name' => 'site1', 'key' => $key, 'sites' => array( 'sc-domain:example.ir' ) ) ),
 	'data_dir'        => $dir,

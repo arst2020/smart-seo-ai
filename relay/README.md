@@ -6,7 +6,7 @@
 - هر درخواست با کلید مشترک امضا می‌شود (HMAC-SHA256) و فقط ۵ دقیقه اعتبار دارد.
 - هر سایت فقط ویژگی‌هایی را می‌بیند که برای کلیدش مجاز کرده‌اید.
 - آخرین پاسخ موفق هر درخواست نگه داشته می‌شود؛ اگر گوگل موقتاً جواب ندهد، همان داده برگردانده می‌شود.
-- کلید حساب سرویس گوگل فقط روی همین سرور است و هیچ‌وقت به سایت‌ها فرستاده نمی‌شود.
+- دسترسی گوگل (کلید حساب سرویس یا ورود با حساب گوگل) فقط روی همین سرور است و هیچ‌وقت به سایت‌ها فرستاده نمی‌شود. دکمه ورود با گوگل با رمز محافظت می‌شود و پس از ۱۰ رمز اشتباه، ۱۵ دقیقه قفل می‌شود.
 
 ## نیازها
 
@@ -24,35 +24,64 @@
 `smart-seo-ai-relay.zip` را از صفحه انتشار همان نسخه افزونه در GitHub بگیرید، باز کنید و **محتوای پوشه `ssai-relay`** را در پوشه ساب‌دامین بارگذاری کنید، طوری که `index.php` در ریشه ساب‌دامین باشد.
 آدرس `https://gsc.example.com/` را باز کنید؛ باید «Not ready: not configured» و یک کلید تصادفی ببینید. آن کلید را یادداشت کنید (هر بار باز کردن صفحه کلید جدیدی نشان می‌دهد؛ یکی کافی است).
 
-### ۳. حساب سرویس گوگل
-اگر قبلاً برای اتصال مستقیم ساخته‌اید، همان فایل JSON را استفاده کنید. وگرنه:
-1. در [Google Cloud Console](https://console.cloud.google.com/) یک پروژه بسازید.
-2. در «APIs & Services › Library»، **Google Search Console API** را فعال کنید.
-3. در «IAM & Admin › Service Accounts» یک حساب سرویس بسازید؛ در تب «Keys» گزینه «Add key › Create new key › JSON» را بزنید و فایل را دانلود کنید.
-4. در [سرچ کنسول](https://search.google.com/search-console) برای هر سایت: Settings › Users and permissions › Add user، ایمیل حساب سرویس (`…@….iam.gserviceaccount.com`) را با دسترسی **Restricted** اضافه کنید.
+### ۳. دسترسی به گوگل — یکی از دو روش
+
+**روش الف: حساب سرویس.** اگر سرچ کنسول ایمیل حساب سرویس را قبول می‌کند:
+1. در [Google Cloud Console](https://console.cloud.google.com/)، **Google Search Console API** را فعال کنید (APIs & Services › Library).
+2. در «IAM & Admin › Service Accounts» یک حساب سرویس بسازید (بدون نقش)؛ در تب «Keys» گزینه «Add key › Create new key › JSON» را بزنید.
+3. در [سرچ کنسول](https://search.google.com/search-console) هر سایت: Settings › Users and permissions › Add user، ایمیل حساب سرویس را با دسترسی **Restricted** اضافه کنید.
+4. فایل JSON را **بیرون از پوشه عمومی** بگذارید (مثلاً `/home/USER/gsc-key.json`) و مسیرش را در `service_account` بنویسید.
+
+**روش ب: ورود با حساب گوگل خودتان (OAuth).** اگر سرچ کنسول هنگام افزودن حساب سرویس می‌گوید «Failed to add user: email not found» (باگ شناخته‌شده گوگل برای حساب‌های سرویس تازه)، یا نمی‌خواهید حساب سرویس بسازید:
+1. در Google Cloud، **Google Search Console API** را فعال کنید.
+2. «APIs & Services › OAuth consent screen» (در نسخه جدید: «Google Auth Platform»):
+   - User type: **External**؛ نام برنامه (مثلاً `SSAI Relay`) و ایمیل خودتان را وارد کنید.
+   - در «Audience» (یا «Publishing status») برنامه را **Publish / In production** کنید. اگر در حالت **Testing** بماند، گوگل ورود را **هر ۷ روز** باطل می‌کند.
+3. «Credentials › Create credentials › OAuth client ID»:
+   - Application type: **Web application**
+   - Authorized redirect URIs: **آدرس واسط** با اسلش آخر، مثلاً `https://gsc.example.com/` (همان که پایین صفحه واسط نوشته شده).
+   - Client ID و Client Secret را کپی کنید.
+4. در `config.php` قسمت `oauth` را با این دو پر کنید و یک `admin_password` (دست‌کم ۱۲ نویسه) بگذارید؛ `service_account` را خالی بگذارید.
+5. صفحه واسط را باز کنید، رمز را وارد کنید و **Sign in with Google** را بزنید و با حسابی وارد شوید که **Owner** سایت در سرچ کنسول است.
+   - چون برنامه را گوگل بازبینی نکرده، صفحه «Google hasn't verified this app» می‌آید: **Advanced › Go to … (unsafe)** را بزنید. این برنامه خودتان است و فقط اجازه خواندن سرچ کنسول را می‌گیرد.
+6. صفحه واسط باید «✓ Ready — signed in as …» نشان دهد. در این روش لازم نیست کاربری به سرچ کنسول اضافه کنید.
 
 ### ۴. فایل تنظیمات
-1. فایل JSON را **بیرون از پوشه عمومی** بارگذاری کنید، مثلاً `/home/USER/gsc-key.json` (اگر نمی‌شود، می‌توانید محتوایش را مستقیم در config.php بچسبانید).
-2. `config.sample.php` را کپی کنید و نامش را `config.php` بگذارید و پر کنید:
+`config.sample.php` را کپی کنید و نامش را `config.php` بگذارید و پر کنید.
 
+روش الف:
 ```php
 return array(
 	'service_account' => '/home/USER/gsc-key.json',
 	'clients'         => array(
-		'nfpsmart' => array(
+		'mysite' => array(
 			'key'   => 'کلید تصادفی مرحله ۲',
 			'sites' => array( 'sc-domain:example.com' ),
 		),
-		// برای سایت دوم یک کلید جداگانه:
-		// 'shop' => array( 'key' => '...', 'sites' => array( 'https://shop.example.com/' ) ),
 	),
-	'cache_minutes'   => 60,
 );
 ```
 
-نام ویژگی (`sites`) را دقیقاً همان‌طور بنویسید که سرچ کنسول نشان می‌دهد: ویژگی دامنه به شکل `sc-domain:example.com` و ویژگی آدرس به شکل `https://www.example.com/` (با اسلش آخر).
+روش ب:
+```php
+return array(
+	'oauth'          => array(
+		'client_id'     => '....apps.googleusercontent.com',
+		'client_secret' => '....',
+	),
+	'admin_password' => 'یک رمز طولانی برای دکمه ورود',
+	'clients'        => array(
+		'mysite' => array(
+			'key'   => 'کلید تصادفی مرحله ۲',
+			'sites' => array( 'sc-domain:example.com' ),
+		),
+	),
+);
+```
 
-3. دوباره `https://gsc.example.com/` را باز کنید؛ باید «✓ Ready» ببینید.
+نام ویژگی (`sites`) را دقیقاً همان‌طور بنویسید که سرچ کنسول نشان می‌دهد: ویژگی دامنه به شکل `sc-domain:example.com` و ویژگی آدرس به شکل `https://www.example.com/` (با اسلش آخر). برای سایت دوم، ورودی دیگری با کلید جداگانه اضافه کنید.
+
+صفحه واسط را باز کنید: با روش الف باید «✓ Ready» ببینید؛ با روش ب دکمه ورود (مرحله ۳ب-۵). اگر چیزی درست نباشد، همان صفحه دقیقاً می‌گوید چه چیزی (مثلاً «file not found» با مسیر، یا «private_key is damaged»).
 
 ### ۵. اتصال افزونه
 در وردپرس: **Smart SEO AI › سرچ کنسول › سرور واسط (پشتیبان)**
@@ -80,5 +109,8 @@ return array(
 | `request time is missing or too far…` | ساعت یکی از دو سرور اشتباه است. |
 | `this key may not read property …` | آن ویژگی در `sites` همین کلید نیست؛ نام را دقیقاً مثل سرچ کنسول بنویسید. |
 | `Google token request failed` | فایل JSON نادرست است، یا سرور واسط به گوگل دسترسی ندارد. |
+| `not signed in to Google yet` / `sign in again` | روش ب: صفحه واسط را باز کنید و دوباره با گوگل وارد شوید. اگر هر ۷ روز تکرار می‌شود، برنامه OAuth هنوز در حالت Testing است؛ Publish کنید. |
+| `redirect_uri_mismatch` (صفحه گوگل) | آدرس واسط با اسلش آخر را دقیقاً در Authorized redirect URIs کلاینت OAuth بگذارید. |
+| `Too many wrong passwords` | ۱۵ دقیقه صبر کنید؛ رمز همان `admin_password` در config.php است. |
 | `Google error (403)` | ایمیل حساب سرویس در سرچ کنسول اضافه نشده یا API فعال نیست. |
 | `پاسخ معتبری نداد` در افزونه | آدرس اشتباه است یا PHP روی ساب‌دامین اجرا نمی‌شود؛ آدرس را در مرورگر باز کنید. |
