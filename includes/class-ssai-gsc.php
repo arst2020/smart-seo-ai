@@ -44,8 +44,21 @@ class SSAI_GSC {
 
 	private static function save( $o ) {
 		update_option( self::OPTION, $o, false );
+		if ( class_exists( 'SSAI_GSC_Live' ) ) {
+			SSAI_GSC_Live::flush();
+		}
 		delete_transient( 'ssai_gsc_token' );
 		delete_transient( 'ssai_gsc_direct_skip' );
+	}
+
+	/** Chooses the Search Console property (used when it is picked automatically). */
+	public static function set_site( $site ) {
+		$o         = self::get();
+		$o['site'] = (string) $site;
+		self::save( $o );
+		if ( class_exists( 'SSAI_GSC_Live' ) ) {
+			SSAI_GSC_Live::flush();
+		}
 	}
 
 	public static function redirect_uri() {

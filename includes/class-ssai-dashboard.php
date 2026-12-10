@@ -259,78 +259,9 @@ class SSAI_Dashboard {
 		return $a;
 	}
 
-	/**
-	 * Live Search Console numbers when connected (direct or relay), cached 6 hours:
-	 * daily clicks/impressions of the last 90 days, the last 28 days against the 28 before, and pages of the last 28 days.
-	 * Same shape as an imported export (dates, pages, range) so the dashboard can use either.
-	 *
-	 * @param bool $force Skip the cache.
-	 * @return array|WP_Error|null Null when not connected.
-	 */
+	/** Live site data of the chosen period (see SSAI_GSC_Live); kept for older callers. */
 	public static function live( $force = false ) {
-		if ( ! SSAI_GSC::connected() ) {
-			return null;
-		}
-		$key = 'ssai_dash_live_' . md5( (string) SSAI_GSC::get( 'site' ) );
-		if ( ! $force ) {
-			$c = get_transient( $key );
-			if ( is_array( $c ) ) {
-				return $c;
-			}
-		}
-		$end   = gmdate( 'Y-m-d', time() - 2 * DAY_IN_SECONDS ); // Google's data is complete up to about two days ago.
-		$start = gmdate( 'Y-m-d', strtotime( $end . ' -89 days' ) );
-		$days  = SSAI_GSC::query( array( 'startDate' => $start, 'endDate' => $end, 'dimensions' => array( 'date' ), 'rowLimit' => 200 ) );
-		if ( is_wp_error( $days ) ) {
-			set_transient( $key . '_err', $days->get_error_message(), 10 * MINUTE_IN_SECONDS );
-			return $days;
-		}
-		$by = array();
-		foreach ( isset( $days['rows'] ) ? $days['rows'] : array() as $r ) {
-			$by[ $r['keys'][0] ] = array(
-				'key'         => $r['keys'][0],
-				'clicks'      => (int) $r['clicks'],
-				'impressions' => (int) $r['impressions'],
-				'ctr'         => (float) $r['ctr'] * 100,
-				'position'    => (float) $r['position'],
-			);
-		}
-		$dates = array();
-		for ( $t = strtotime( $start . ' 12:00 UTC' ); $t <= strtotime( $end . ' 12:00 UTC' ); $t += DAY_IN_SECONDS ) {
-			$d       = gmdate( 'Y-m-d', $t );
-			$dates[] = isset( $by[ $d ] ) ? $by[ $d ] : array( 'key' => $d, 'clicks' => 0, 'impressions' => 0, 'ctr' => 0, 'position' => 0 );
-		}
-		$sum = function ( $rows ) {
-			return array( array_sum( wp_list_pluck( $rows, 'clicks' ) ), array_sum( wp_list_pluck( $rows, 'impressions' ) ) );
-		};
-		$cur  = $sum( array_slice( $dates, -28 ) );
-		$prev = $sum( array_slice( $dates, -56, 28 ) );
-
-		$p0    = gmdate( 'Y-m-d', strtotime( $end . ' -27 days' ) );
-		$pages = array();
-		$pr    = SSAI_GSC::query( array( 'startDate' => $p0, 'endDate' => $end, 'dimensions' => array( 'page' ), 'rowLimit' => 1000 ) );
-		if ( ! is_wp_error( $pr ) ) {
-			foreach ( isset( $pr['rows'] ) ? $pr['rows'] : array() as $r ) {
-				$pages[ $r['keys'][0] ] = array(
-					'key'         => $r['keys'][0],
-					'clicks'      => (int) $r['clicks'],
-					'impressions' => (int) $r['impressions'],
-					'position'    => (float) $r['position'],
-				);
-			}
-		}
-		$out = array(
-			'live'   => true,
-			'time'   => time(),
-			'dates'  => $dates,
-			'pages'  => $pages,
-			'cur'    => $cur,
-			'prev'   => $prev,
-			'range'  => SSAI_Persian::display_date( 'Y/m/d', strtotime( $p0 . ' 12:00 UTC' ) ) . ' تا ' . SSAI_Persian::display_date( 'Y/m/d', strtotime( $end . ' 12:00 UTC' ) ),
-			'source' => class_exists( 'SSAI_GSC_Relay' ) ? SSAI_GSC_Relay::source_label() : '',
-		);
-		set_transient( $key, $out, 6 * HOUR_IN_SECONDS );
-		return $out;
+		return SSAI_GSC_Live::site( $force );
 	}
 
 	/** Percent change as text, e.g. "+12٪". */
@@ -346,9 +277,6 @@ class SSAI_Dashboard {
 		$avg   = self::avg_score();
 		$audit = SSAI_Site::cached_audit();
 		$aeo   = SSAI_AEO::cached();
-		if ( isset( $_GET['ssai_refresh'] ) && check_admin_referer( 'ssai_dash_refresh' ) ) {
-			self::live( true );
-		}
 		$live     = self::live();
 		$live_err = is_wp_error( $live ) ? $live->get_error_message() : '';
 		$live     = is_array( $live ) ? $live : null;
@@ -393,9 +321,11 @@ class SSAI_Dashboard {
 				<div class="ssai-tiles">
 					<?php
 					if ( $live ) {
-						$dc = self::delta( $live['prev'][0], $live['cur'][0] );
-						$di = self::delta( $live['prev'][1], $live['cur'][1] );
-						self::tile( 'کلیک از گوگل (۲۸ روز)', number_format_i18n( $live['cur'][0] ), ( $dc ? $dc . ' نسبت به ۲۸ روز قبل — ' : '' ) . number_format_i18n( $live['cur'][1] ) . ' نمایش' . ( $di ? ' (' . $di . ')' : '' ), $live['prev'][0] && $live['cur'][0] < $live['prev'][0] * 0.85 ? 'warning' : '', admin_url( 'admin.php?page=smart-seo-ai-gsc' ), 'click' );
+						$lt = $live['totals'];
+						$lp = $live['prev_totals'];
+						$dc = $lp ? self::delta( $lp['clicks'], $lt['clicks'] ) : '';
+						$di = $lp ? self::delta( $lp['impressions'], $lt['impressions'] ) : '';
+						self::tile( 'کلیک از گوگل (' . SSAI_GSC_Live::period_label( $live['period'] ) . ')', number_format_i18n( $lt['clicks'] ), ( $dc ? $dc . ' نسبت به دوره قبل — ' : '' ) . number_format_i18n( $lt['impressions'] ) . ' نمایش' . ( $di ? ' (' . $di . ')' : '' ), $lp && $lt['clicks'] < $lp['clicks'] * 0.85 ? 'warning' : '', admin_url( 'admin.php?page=smart-seo-ai-gsc' ), 'click' );
 					} elseif ( $gsc && ! empty( $gsc['dates'] ) ) {
 						$cl = array_sum( wp_list_pluck( $gsc['dates'], 'clicks' ) );
 						$im = array_sum( wp_list_pluck( $gsc['dates'], 'impressions' ) );
@@ -404,7 +334,7 @@ class SSAI_Dashboard {
 						self::tile( 'کلیک از گوگل', '—', 'خروجی سرچ کنسول را وارد کنید', '', admin_url( 'admin.php?page=smart-seo-ai-gsc' ), 'click' );
 					}
 					$seen = $gsc && ! empty( $gsc['pages'] ) ? count( $gsc['pages'] ) : null;
-					self::tile( 'صفحه‌های دیده‌شده در گوگل', null !== $seen ? number_format_i18n( min( $seen, $pub ) ) : '—', 'از ' . number_format_i18n( $pub ) . ' صفحه منتشرشده' . ( $live ? ' (۲۸ روز)' : '' ), '', '', 'eye' );
+					self::tile( 'صفحه‌های دیده‌شده در گوگل', null !== $seen ? number_format_i18n( min( $seen, $pub ) ) : '—', 'از ' . number_format_i18n( $pub ) . ' صفحه منتشرشده' . ( $live ? ' (' . SSAI_GSC_Live::period_label( $live['period'] ) . ')' : '' ), '', '', 'eye' );
 					self::tile( 'امتیاز AEO', $aeo && $aeo['pages'] ? number_format_i18n( (int) round( array_sum( wp_list_pluck( $aeo['pages'], 'score' ) ) / count( $aeo['pages'] ) ) ) : '—', 'آمادگی برای پاسخ‌های هوش مصنوعی', '', SSAI_Site::url( array( 'tab' => 'ai' ) ), 'ai' );
 					if ( isset( $psi['mobile']['scores']['performance'] ) ) {
 						$p = (int) $psi['mobile']['scores']['performance'];
@@ -438,7 +368,8 @@ class SSAI_Dashboard {
 					<h2>جستجوی گوگل</h2>
 					<?php
 					if ( $live ) {
-						echo '<p class="description">داده آنلاین سرچ کنسول' . ( $live['source'] ? ' (از ' . esc_html( $live['source'] ) . ')' : '' ) . ' — ۹۰ روز اخیر؛ صفحه‌ها: ' . esc_html( $live['range'] ) . '. به‌روزرسانی: ' . esc_html( human_time_diff( $live['time'] ) ) . ' پیش · <a href="' . esc_url( wp_nonce_url( add_query_arg( 'ssai_refresh', 1 ), 'ssai_dash_refresh' ) ) . '">تازه کردن</a></p>';
+						echo '<p class="description">داده آنلاین سرچ کنسول' . ( $live['source'] ? ' (از ' . esc_html( $live['source'] ) . ')' : '' ) . ' — ' . esc_html( $live['range'] ) . '. به‌روزرسانی: ' . esc_html( human_time_diff( $live['time'] ) ) . ' پیش</p>';
+						echo SSAI_GSC_Live::selector(); // phpcs:ignore WordPress.Security.EscapeOutput -- Built with esc_* inside.
 					} elseif ( $live_err ) {
 						echo '<div class="notice notice-warning inline"><p>' . esc_html( 'سرچ کنسول در دسترس نبود (' . $live_err . ')؛ عددها از آخرین خروجی واردشده هستند.' ) . '</p></div>';
 					} elseif ( $gsc && ! empty( $gsc['range'] ) ) {
@@ -447,7 +378,7 @@ class SSAI_Dashboard {
 					if ( $gsc && count( $gsc['dates'] ) > 1 ) {
 						$pts = array();
 						$imp = array();
-						foreach ( array_slice( $gsc['dates'], -90 ) as $d ) {
+						foreach ( $live ? $gsc['dates'] : array_slice( $gsc['dates'], -90 ) as $d ) {
 							$pts[] = array( $d['key'], $d['clicks'] );
 							$imp[] = array( $d['key'], $d['impressions'] );
 						}

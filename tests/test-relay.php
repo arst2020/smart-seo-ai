@@ -169,11 +169,27 @@ $GLOBALS['ssai_wp_http'] = function ( $m, $url, $args ) use ( $cfg ) {
 	return new WP_Error( 'http', 'cURL error 7: connection refused' );
 };
 
-// Dashboard: live numbers through the relay.
+// Live site data through the relay: every caller of SSAI_GSC_Import::site() gets it.
+require_once SSAI_DIR . 'includes/class-ssai-gsc-live.php';
 require_once SSAI_DIR . 'includes/class-ssai-dashboard.php';
-$lv = SSAI_Dashboard::live( true );
-ok( is_array( $lv ) && 90 === count( $lv['dates'] ) && 840 === $lv['cur'][0] && 560 === $lv['prev'][0], 'dashboard: 90 days, last 28 vs previous 28' );
-ok( is_array( $lv ) && 1 === count( $lv['pages'] ) && 12 === $lv['pages']['https://drmasoudiclinic.com/a/']['clicks'] && $lv['live'], 'dashboard: pages of the last 28 days' );
+$GLOBALS['ssai_test_options']['ssai_gsc_period'] = 28;
+$lv = SSAI_GSC_Live::site( true );
+ok( is_array( $lv ) && 28 === count( $lv['dates'] ) && 840 === $lv['totals']['clicks'] && 28 === $lv['period'], 'live: 28-day period totals' );
+ok( is_array( $lv ) && 1 === count( $lv['pages'] ) && 12 === $lv['pages'][ SSAI_GSC_Import::url_key( 'https://drmasoudiclinic.com/a/' ) ]['clicks'], 'live: pages keyed like an import' );
+ok( is_array( $lv ) && $lv['compare'] && null !== $lv['prev_totals'], 'live: previous period compared' );
+$GLOBALS['ssai_test_options']['ssai_gsc_period'] = 90;
+$lv = SSAI_GSC_Live::site( true );
+ok( is_array( $lv ) && 90 === count( $lv['dates'] ) && 90 === $lv['period'], 'live: period setting changes the range' );
+$GLOBALS['ssai_test_options']['ssai_gsc_period'] = 480;
+$lv = SSAI_GSC_Live::site( true );
+ok( is_array( $lv ) && ! $lv['compare'] && null === $lv['prev_totals'], 'live: 16 months has no earlier period to compare' );
+$GLOBALS['ssai_test_options']['ssai_gsc_period'] = 12345;
+eq( SSAI_GSC_Live::period(), 90, 'live: unknown period falls back to 3 months' );
+$GLOBALS['ssai_test_options']['ssai_gsc_import_site'] = array( 'time' => 1, 'dates' => array(), 'pages' => array(), 'queries' => array(), 'range' => 'old export' );
+$st = SSAI_GSC_Import::site( true );
+eq( $st['range'], 'old export', 'live: stored export still readable' );
+ok( 56 <= count( SSAI_GSC_Import::daily() ), 'live: Google days copied into the daily archive' );
+unset( $GLOBALS['ssai_test_options']['ssai_gsc_import_site'], $GLOBALS['ssai_test_options']['ssai_gsc_period'] );
 
 // Direct connection that fails (bad service-account key) -> relay used.
 $GLOBALS['ssai_test_options']['ssai_gsc']['sa_json'] = json_encode( array( 'client_email' => 'a@b.c', 'private_key' => 'broken' ) );

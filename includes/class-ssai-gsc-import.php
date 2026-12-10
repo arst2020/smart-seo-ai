@@ -580,7 +580,7 @@ class SSAI_GSC_Import {
 		// First use: start the archive from the export that is already imported.
 		$a = array();
 		update_option( self::DAILY, $a, false );
-		$s = self::site();
+		$s = self::site( true );
 		if ( $s && ! empty( $s['dates'] ) ) {
 			self::archive_days( $s['dates'] );
 			$a = get_option( self::DAILY );
@@ -611,14 +611,26 @@ class SSAI_GSC_Import {
 		return array( 'clicks' => $c, 'impr' => $i, 'pos' => $i ? round( $p / $i, 1 ) : 0, 'days' => $n, 'total' => max( 1, $total ) );
 	}
 
-	public static function site() {
+	/**
+	 * Site-wide Search Console data: live from Google when connected (directly or through the relay),
+	 * otherwise — or when Google cannot be reached — the last imported export.
+	 *
+	 * @param bool $stored Only the imported export.
+	 */
+	public static function site( $stored = false ) {
+		if ( ! $stored && class_exists( 'SSAI_GSC_Live' ) ) {
+			$l = SSAI_GSC_Live::site();
+			if ( is_array( $l ) ) {
+				return $l;
+			}
+		}
 		$s = get_option( self::OPTION );
 		return is_array( $s ) ? $s : null;
 	}
 
 	public static function has_any() {
 		global $wpdb;
-		return (bool) self::site() || (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->postmeta} WHERE meta_key = %s LIMIT 1", self::POSTMETA ) );
+		return (bool) self::site( true ) || (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->postmeta} WHERE meta_key = %s LIMIT 1", self::POSTMETA ) );
 	}
 
 	/** Per-page metrics for the site overview table. */

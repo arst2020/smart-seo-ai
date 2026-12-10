@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Smart SEO AI Assistant
  * Description:       ساخت NFPSMART — افزونه کامل سئو با هوش مصنوعی رایگان: عنوان و متا، Schema (کسب‌وکار، مقاله، محصول ووکامرس)، نقشه سایت، ریدایرکت و ۴۰۴، Breadcrumb، بررسی محتوا، AEO/GEO، سرچ کنسول و بک‌لینک؛ سازگار با المنتور و WPML/Polylang؛ جایگزین Rank Math با انتقال اطلاعات. همه تغییرات فقط با تأیید مدیر.
- * Version:           3.4.3
+ * Version:           3.5.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            ARST (NFPSMART)
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SSAI_VERSION', '3.4.3' );
+define( 'SSAI_VERSION', '3.5.0' );
 define( 'SSAI_FILE', __FILE__ );
 define( 'SSAI_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SSAI_URL', plugin_dir_url( __FILE__ ) );
@@ -35,6 +35,7 @@ require_once SSAI_DIR . 'includes/class-ssai-avada.php';
 require_once SSAI_DIR . 'includes/class-ssai-guidelines.php';
 require_once SSAI_DIR . 'includes/class-ssai-gsc.php';
 require_once SSAI_DIR . 'includes/class-ssai-gsc-relay.php';
+require_once SSAI_DIR . 'includes/class-ssai-gsc-live.php';
 require_once SSAI_DIR . 'includes/class-ssai-report.php';
 require_once SSAI_DIR . 'includes/class-ssai-gsc-import.php';
 require_once SSAI_DIR . 'includes/class-ssai-health.php';
@@ -85,7 +86,7 @@ register_activation_hook(
 	}
 );
 register_deactivation_hook( __FILE__, array( 'SSAI_Guidelines', 'deactivate' ) );
-register_deactivation_hook( __FILE__, function () { wp_clear_scheduled_hook( 'ssai_rank_daily' ); wp_clear_scheduled_hook( 'ssai_history_daily' ); wp_clear_scheduled_hook( 'ssai_weekly_report' ); wp_clear_scheduled_hook( 'ssai_employer_daily' ); } );
+register_deactivation_hook( __FILE__, function () { wp_clear_scheduled_hook( 'ssai_rank_daily' ); wp_clear_scheduled_hook( 'ssai_history_daily' ); wp_clear_scheduled_hook( 'ssai_weekly_report' ); wp_clear_scheduled_hook( 'ssai_employer_daily' ); wp_clear_scheduled_hook( 'ssai_gsc_live_sync' ); } );
 
 add_action( 'plugins_loaded', array( 'SSAI_Crypt', 'init' ), 0 );
 
@@ -99,6 +100,7 @@ add_action(
 		SSAI_Guidelines::init();
 		SSAI_GSC::init();
 		SSAI_GSC_Relay::init();
+		SSAI_GSC_Live::init();
 		SSAI_Report::init();
 		SSAI_GSC_Import::init();
 		SSAI_Health::init();

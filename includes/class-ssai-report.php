@@ -628,6 +628,15 @@ class SSAI_Report {
 		$notice = get_transient( 'ssai_gsc_notice_' . get_current_user_id() );
 		delete_transient( 'ssai_gsc_notice_' . get_current_user_id() );
 		$sites = SSAI_GSC::has_credentials() ? SSAI_GSC::sites() : array();
+		// Credentials work but no property chosen yet: pick the one matching this site automatically.
+		$auto = '';
+		if ( '' === $o['site'] && is_array( $sites ) && $sites ) {
+			$auto = SSAI_GSC::guess_site( $sites );
+			if ( '' !== $auto ) {
+				SSAI_GSC::set_site( $auto );
+				$o = SSAI_GSC::get();
+			}
+		}
 		?>
 		<div class="wrap ssai" dir="rtl">
 			<h1>اتصال به گوگل سرچ کنسول</h1>
@@ -636,6 +645,18 @@ class SSAI_Report {
 			<?php endif; ?>
 			<?php if ( SSAI_GSC::connected() ) : ?>
 				<div class="notice notice-success inline"><p>✓ وصل است — ویژگی: <code dir="ltr"><?php echo esc_html( $o['site'] ); ?></code> <?php echo $o['email'] && SSAI_GSC::has_direct() ? '— حساب سرویس: <code dir="ltr">' . esc_html( $o['email'] ) . '</code>' : ''; ?><?php echo SSAI_GSC_Relay::source_label() ? ' — آخرین داده از: <strong>' . esc_html( SSAI_GSC_Relay::source_label() ) . '</strong>' : ''; ?></p></div>
+			<?php endif; ?>
+			<?php if ( '' !== $auto ) : ?>
+				<div class="notice notice-success inline"><p>ویژگی سایت خودکار انتخاب شد: <code dir="ltr"><?php echo esc_html( $auto ); ?></code>. از این به بعد همه بخش‌ها داده آنلاین می‌گیرند.</p></div>
+			<?php elseif ( SSAI_GSC::has_credentials() && '' === $o['site'] ) : ?>
+				<div class="notice notice-error inline"><p><strong>هنوز وصل نیست:</strong> ویژگی (Property) سایت انتخاب نشده است. پایین صفحه آن را از فهرست انتخاب و ذخیره کنید؛ تا آن موقع همه بخش‌ها از خروجی واردشده استفاده می‌کنند.</p></div>
+			<?php endif; ?>
+			<?php if ( SSAI_GSC::connected() ) : ?>
+				<p><?php echo SSAI_GSC_Live::selector( admin_url( 'admin.php?page=smart-seo-ai-gsc' ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?> <span class="description">— برای داشبورد، بررسی سایت، AEO، افت محتوا، رتبه‌ها و بقیه بخش‌هایی که داده کل سایت را نشان می‌دهند.</span></p>
+				<?php $le = SSAI_GSC_Live::error(); ?>
+				<?php if ( $le ) : ?>
+					<div class="notice notice-warning inline"><p><?php echo esc_html( 'آخرین تلاش برای گرفتن داده آنلاین ناموفق بود: ' . $le . ' — تا رفع آن، داده از آخرین خروجی واردشده است.' ); ?></p></div>
+				<?php endif; ?>
 			<?php endif; ?>
 			<?php foreach ( SSAI_GSC_Relay::problems() as $pr ) : ?>
 				<div class="notice notice-warning inline"><p><?php echo esc_html( $pr ); ?></p></div>
@@ -712,7 +733,7 @@ class SSAI_Report {
 			<h2>بدون اتصال: وارد کردن فایل خروجی سرچ کنسول</h2>
 			<p>اگر سرور سایت نمی‌تواند به گوگل وصل شود، خروجی گزارش Performance را از سرچ کنسول بگیرید و این‌جا وارد کنید. خروجی کل سایت، کلیک و جایگاه همه صفحه‌ها را در «بررسی سایت» نشان می‌دهد؛ برای جزئیات یک صفحه، خروجی همان صفحه را از گزارش آن صفحه وارد کنید.</p>
 			<?php
-			$si = SSAI_GSC_Import::site();
+			$si = SSAI_GSC_Import::site( true );
 			if ( $si ) {
 				echo '<p class="description">آخرین خروجی کل سایت: ' . esc_html( wp_date( 'Y/m/d H:i', $si['time'] ) ) . ' — ' . count( $si['pages'] ) . ' صفحه، ' . count( $si['queries'] ) . ' جستجو' . ( $si['range'] ? ' (' . esc_html( $si['range'] ) . ')' : '' ) . '</p>';
 			}
