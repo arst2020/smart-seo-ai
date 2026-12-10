@@ -30,6 +30,7 @@ class SSAI_Employer {
 		add_action( 'admin_post_ssai_emp_preview', array( __CLASS__, 'preview' ) );
 		add_action( 'admin_post_ssai_emp_final', array( __CLASS__, 'finalize_request' ) );
 		add_action( 'admin_post_ssai_emp_delete', array( __CLASS__, 'delete_request' ) );
+		add_action( 'admin_post_ssai_emp_cleanup', array( __CLASS__, 'cleanup_request' ) );
 		add_action( 'admin_post_ssai_emp_view', array( __CLASS__, 'public_view' ) );
 		add_action( 'admin_post_nopriv_ssai_emp_view', array( __CLASS__, 'public_view' ) );
 		add_action( 'wp_ajax_ssai_emp_ai', array( __CLASS__, 'ajax_ai' ) );
@@ -800,6 +801,23 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 
 	/** Save a snapshot to the archive. @return int post id */
 	public static function finalize( $key, $type, $send = false ) {
+		// One build at a time: a second click (or a retry while the first request is still running) waits.
+		if ( get_transient( 'ssai_emp_lock' ) ) {
+			return new WP_Error( 'ssai_emp_busy', 'گزارش دیگری همین حالا در حال ساخت است؛ یکی دو دقیقه بعد دوباره امتحان کنید.' );
+		}
+		set_transient( 'ssai_emp_lock', 1, 5 * MINUTE_IN_SECONDS );
+		$r = self::build_archive( $key, $type, $send );
+		delete_transient( 'ssai_emp_lock' );
+		return $r;
+	}
+
+	/** The archived report of a period, if any (newest). */
+	public static function archived( $key, $type ) {
+		$ids = get_posts( array( 'post_type' => self::CPT, 'post_status' => 'private', 'meta_key' => '_ssai_period', 'meta_value' => $type . ':' . $key, 'fields' => 'ids', 'numberposts' => 1, 'orderby' => 'date', 'order' => 'DESC' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
+		return $ids ? (int) $ids[0] : 0;
+	}
+
+	private static function build_archive( $key, $type, $send ) {
 		$d  = self::data( $key, $type );
 		$dr = self::draft( $key, $type );
 		if ( ! $dr['ai'] && self::settings()['ai'] && SSAI_Settings::chain() ) {
@@ -809,21 +827,29 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 				self::set_draft( $key, $type, $dr );
 			}
 		}
-		$html = self::render( $d, $dr );
-		$id   = wp_insert_post(
-			array(
-				'post_type'    => self::CPT,
-				'post_status'  => 'private',
-				'post_title'   => 'گزارش ' . $d['range']['label'],
-				'post_content' => '',
-			),
-			true
-		);
-		if ( is_wp_error( $id ) ) {
-			return $id;
+		$html  = self::render( $d, $dr );
+		$title = ( 'quarter' === $type ? 'گزارش فصلی ' : 'گزارش ' ) . $d['range']['label'];
+		// One archive entry per period: finalizing again updates it and keeps the link the employer already has.
+		$id = self::archived( $key, $type );
+		if ( $id ) {
+			wp_update_post( array( 'ID' => $id, 'post_title' => $title ) );
+		} else {
+			$id = wp_insert_post(
+				array(
+					'post_type'    => self::CPT,
+					'post_status'  => 'private',
+					'post_title'   => $title,
+					'post_content' => '',
+				),
+				true
+			);
+			if ( is_wp_error( $id ) ) {
+				return $id;
+			}
+			update_post_meta( $id, '_ssai_token', wp_generate_password( 32, false, false ) );
 		}
 		update_post_meta( $id, '_ssai_html', wp_slash( $html ) ); // Kept out of post_content so no filter touches the markup.
-		update_post_meta( $id, '_ssai_token', wp_generate_password( 32, false, false ) );
+		update_post_meta( $id, '_ssai_updated', time() );
 		update_post_meta( $id, '_ssai_period', $type . ':' . $key );
 		update_post_meta( $id, '_ssai_brief', wp_slash( wp_json_encode( array( 'label' => $d['range']['label'], 'ai' => $dr['ai'], 'gsc' => $d['gsc'] ? array( 'cur' => $d['gsc']['cur'], 'prev' => $d['gsc']['prev'] ) : null ), JSON_UNESCAPED_UNICODE ) ) );
 		if ( $send ) {
@@ -886,6 +912,9 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 		$key  = sprintf( '%04d-%02d', $y, $m );
 		$done = get_posts( array( 'post_type' => self::CPT, 'post_status' => 'private', 'meta_key' => '_ssai_auto', 'meta_value' => $type . ':' . $key, 'fields' => 'ids', 'numberposts' => 1 ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
 		if ( $done ) {
+			return;
+		}
+		if ( self::archived( $key, $type ) && get_post_meta( self::archived( $key, $type ), '_ssai_auto', true ) ) {
 			return;
 		}
 		$id = self::finalize( $key, $type, true );
@@ -988,6 +1017,29 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 		self::back( array( 'msg' => rawurlencode( 'گزارش و لینک آن حذف شد.' ) ) );
 	}
 
+	/** Keep the newest archived report of each period; remove duplicates and broken entries. */
+	public static function cleanup() {
+		$seen = array();
+		$del  = 0;
+		foreach ( get_posts( array( 'post_type' => self::CPT, 'post_status' => 'any', 'numberposts' => -1, 'orderby' => 'date', 'order' => 'DESC', 'fields' => 'ids' ) ) as $id ) {
+			$p    = (string) get_post_meta( $id, '_ssai_period', true );
+			$html = (string) get_post_meta( $id, '_ssai_html', true );
+			if ( '' === $p || '' === $html || isset( $seen[ $p ] ) ) {
+				wp_delete_post( $id, true );
+				$del++;
+			} else {
+				$seen[ $p ] = true;
+			}
+		}
+		return $del;
+	}
+
+	public static function cleanup_request() {
+		self::check( 'ssai_emp_cleanup' );
+		$n = self::cleanup();
+		self::back( array( 'msg' => rawurlencode( sprintf( '%s گزارش تکراری یا خراب حذف شد؛ از هر دوره فقط جدیدترین ماند.', number_format_i18n( $n ) ) ) ) );
+	}
+
 	/** Archived report by its private link (no login needed). */
 	public static function public_view() {
 		$id  = isset( $_GET['r'] ) ? absint( $_GET['r'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
@@ -1072,16 +1124,26 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 				<form method="post" action="<?php echo esc_url( $post ); ?>" style="display:inline">
 					<input type="hidden" name="action" value="ssai_emp_final"><input type="hidden" name="key" value="<?php echo esc_attr( $key ); ?>"><input type="hidden" name="type" value="<?php echo esc_attr( $type ); ?>">
 					<?php wp_nonce_field( 'ssai_emp_final' ); ?>
-					<button class="button button-primary" onclick="this.disabled=true;this.form.submit();">نهایی کردن و ذخیره در آرشیو</button>
+					<button class="button button-primary ssai-emp-final">نهایی کردن و ذخیره در آرشیو</button>
 					<button class="button" name="send" value="1" <?php disabled( ! self::recipients() ); ?> onclick="return confirm('گزارش نهایی و برای <?php echo esc_attr( implode( '، ', self::recipients() ) ); ?> ایمیل شود؟');">نهایی کردن و ایمیل به کارفرما</button>
 				</form>
 				<p class="description">نسخه نهایی در آرشیو می‌ماند و یک لینک خصوصی دارد که کارفرما بدون ورود به سایت می‌تواند باز کند (و از همان‌جا PDF بگیرد). ایمیل شامل خلاصه و دکمه «مشاهده گزارش کامل» است. ساخت فایل PDF روی سرور فارسی را درست نشان نمی‌دهد؛ برای همین PDF با «چاپ › ذخیره به‌صورت PDF» مرورگر گرفته می‌شود.</p>
 				<?php if ( $arch ) : ?>
+					<?php if ( count( $arch ) > 1 ) : ?>
+						<p><a class="button" href="<?php echo esc_url( wp_nonce_url( add_query_arg( array( 'action' => 'ssai_emp_cleanup' ), $post ), 'ssai_emp_cleanup' ) ); ?>" onclick="return confirm('از هر دوره فقط جدیدترین گزارش بماند و تکراری‌ها و گزارش‌های خراب حذف شوند؟ لینک گزارش‌های حذف‌شده دیگر کار نمی‌کند.');">حذف گزارش‌های تکراری</a></p>
+					<?php endif; ?>
 					<table class="widefat striped" style="margin-top:10px"><thead><tr><th>گزارش</th><th>تاریخ ساخت</th><th>ایمیل</th><th>لینک کارفرما</th><th></th></tr></thead><tbody>
 					<?php foreach ( $arch as $a ) : ?>
 						<?php $sent = (string) get_post_meta( $a->ID, '_ssai_sent', true ); ?>
 						<tr>
-							<td><?php echo esc_html( $a->post_title ); ?><?php echo get_post_meta( $a->ID, '_ssai_auto', true ) ? ' <span class="description">(خودکار)</span>' : ''; ?></td>
+							<?php
+							$pt = trim( $a->post_title );
+							if ( '' === $pt ) {
+								$pp = explode( ':', (string) get_post_meta( $a->ID, '_ssai_period', true ) );
+								$pt = 2 === count( $pp ) && preg_match( '/^\d{4}-\d{2}$/', $pp[1] ) ? 'گزارش ' . self::range( $pp[1], $pp[0] )['label'] : '(بدون عنوان — احتمالاً ناقص)';
+							}
+							?>
+							<td><?php echo esc_html( $pt ); ?><?php echo get_post_meta( $a->ID, '_ssai_auto', true ) ? ' <span class="description">(خودکار)</span>' : ''; ?></td>
 							<td><?php echo esc_html( SSAI_Persian::display_date( 'Y/m/d H:i', strtotime( $a->post_date_gmt . ' UTC' ) ) ); ?></td>
 							<td><?php echo '' === $sent ? '—' : ( 0 === strpos( $sent, 'error' ) ? '<span class="ssai-down">' . esc_html( substr( $sent, 7 ) ) . '</span>' : esc_html( '✓ ' . SSAI_Persian::display_date( 'Y/m/d', (int) $sent ) ) ); ?></td>
 							<td><a href="<?php echo esc_url( self::link( $a->ID ) ); ?>" target="_blank">باز کردن</a> · <a href="#" class="ssai-emp-copy" data-link="<?php echo esc_attr( self::link( $a->ID ) ); ?>">کپی لینک</a></td>
@@ -1120,6 +1182,10 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 				fetch((window.SSAI || {}).ajax || ajaxurl, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); })
 					.then(function (j) { if (!j.success) throw new Error(j.data && j.data.message || 'خطا'); out.textContent = '✓ آماده شد؛ در حال بارگذاری…'; location.reload(); })
 					.catch(function (e) { out.textContent = '✗ ' + e.message; b.disabled = false; });
+			});
+			document.querySelectorAll('form').forEach(function (f) {
+				if (!f.querySelector('.ssai-emp-final')) return;
+				f.addEventListener('submit', function () { setTimeout(function () { f.querySelectorAll('button').forEach(function (x) { x.disabled = true; }); }, 0); });
 			});
 			document.querySelectorAll('.ssai-emp-copy').forEach(function (a) {
 				a.addEventListener('click', function (e) { e.preventDefault(); var l = a.getAttribute('data-link'); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(function () { a.textContent = '✓ کپی شد'; }).catch(function () { window.prompt('لینک را کپی کنید:', l); }); });
