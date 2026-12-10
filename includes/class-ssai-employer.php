@@ -1146,7 +1146,11 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 							<td><?php echo esc_html( $pt ); ?><?php echo get_post_meta( $a->ID, '_ssai_auto', true ) ? ' <span class="description">(خودکار)</span>' : ''; ?></td>
 							<td><?php echo esc_html( SSAI_Persian::display_date( 'Y/m/d H:i', strtotime( $a->post_date_gmt . ' UTC' ) ) ); ?></td>
 							<td><?php echo '' === $sent ? '—' : ( 0 === strpos( $sent, 'error' ) ? '<span class="ssai-down">' . esc_html( substr( $sent, 7 ) ) . '</span>' : esc_html( '✓ ' . SSAI_Persian::display_date( 'Y/m/d', (int) $sent ) ) ); ?></td>
-							<td><a href="<?php echo esc_url( self::link( $a->ID ) ); ?>" target="_blank">باز کردن</a> · <a href="#" class="ssai-emp-copy" data-link="<?php echo esc_attr( self::link( $a->ID ) ); ?>">کپی لینک</a></td>
+							<?php if ( '' === (string) get_post_meta( $a->ID, '_ssai_token', true ) || '' === (string) get_post_meta( $a->ID, '_ssai_html', true ) ) : ?>
+								<td><span class="ssai-down">ناقص (ساخت آن کامل نشده)</span></td>
+							<?php else : ?>
+								<td><a href="<?php echo esc_url( self::link( $a->ID ) ); ?>" target="_blank">باز کردن</a> · <a href="#" class="ssai-emp-copy" data-link="<?php echo esc_attr( self::link( $a->ID ) ); ?>">کپی لینک</a></td>
+							<?php endif; ?>
 							<td><a class="ssai-down" href="<?php echo esc_url( wp_nonce_url( add_query_arg( array( 'action' => 'ssai_emp_delete', 'r' => $a->ID ), $post ), 'ssai_emp_delete' ) ); ?>" onclick="return confirm('این گزارش و لینک آن حذف شود؟ کارفرما دیگر نمی‌تواند آن را باز کند.');">حذف</a></td>
 						</tr>
 					<?php endforeach; ?>
