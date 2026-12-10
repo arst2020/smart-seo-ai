@@ -91,7 +91,8 @@ class SSAI_Rank {
 				}
 			}
 		}
-		foreach ( (array) $o['manual'] as $k ) {
+		$emp = class_exists( 'SSAI_Employer' ) ? (array) SSAI_Employer::settings()['keywords'] : array();
+		foreach ( array_merge( (array) $o['manual'], $emp ) as $k ) {
 			$k = self::norm( $k );
 			if ( '' !== $k && ! isset( $out[ $k ] ) ) {
 				$out[ $k ] = 0;

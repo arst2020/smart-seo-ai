@@ -531,6 +531,7 @@ class SSAI_GSC_Import {
 		$data['queries'] = array_slice( $data['queries'], 0, 1000 );
 		$data            = self::with_prev( $data, get_option( self::OPTION ) );
 		update_option( self::OPTION, $data, false );
+		self::archive_days( $data['dates'] );
 		$msg = $notepre . sprintf( 'خروجی کل سایت وارد شد: %d صفحه، %d جستجو، %d روز.', count( $data['pages'] ), count( $data['queries'] ), count( $data['dates'] ) );
 		if ( count( $data['dates'] ) < 2 ) {
 			$msg .= ' ⚠ جدول تاریخ‌ها (Dates) در فایل پیدا نشد، پس نمودار کلیک و نمایش ساخته نمی‌شود. فایل ZIP کامل خروجی «Performance › Export › Download CSV» را بدون تغییر بارگذاری کنید.';
@@ -539,6 +540,76 @@ class SSAI_GSC_Import {
 	}
 
 	/* ------------------------------------------------------------ Getters used by the reports */
+
+	/**
+	 * Daily archive of site-wide clicks / impressions from every imported export, kept across imports
+	 * (a new export adds or refreshes its own days and never removes older ones).
+	 * date => [ clicks, impressions, position × impressions ].
+	 */
+	const DAILY = 'ssai_gsc_daily';
+
+	public static function archive_days( $dates ) {
+		$a    = self::daily();
+		$keys = array();
+		foreach ( (array) $dates as $r ) {
+			if ( isset( $r['key'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $r['key'] ) ) {
+				$keys[] = $r['key'];
+			}
+		}
+		if ( $keys ) {
+			// Inside the export's own range a missing day means no impressions that day (a real zero).
+			for ( $t = strtotime( min( $keys ) . ' 00:00 UTC' ), $e = strtotime( max( $keys ) . ' 00:00 UTC' ); $t <= $e; $t += DAY_IN_SECONDS ) {
+				$a[ gmdate( 'Y-m-d', $t ) ] = array( 0, 0, 0 );
+			}
+		}
+		foreach ( (array) $dates as $r ) {
+			if ( isset( $r['key'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $r['key'] ) ) {
+				$a[ $r['key'] ] = array( (int) $r['clicks'], (int) $r['impressions'], round( (float) $r['position'] * (int) $r['impressions'], 2 ) );
+			}
+		}
+		ksort( $a );
+		update_option( self::DAILY, $a, false );
+		return count( $a );
+	}
+
+	public static function daily() {
+		$a = get_option( self::DAILY );
+		if ( is_array( $a ) ) {
+			return $a;
+		}
+		// First use: start the archive from the export that is already imported.
+		$a = array();
+		update_option( self::DAILY, $a, false );
+		$s = self::site();
+		if ( $s && ! empty( $s['dates'] ) ) {
+			self::archive_days( $s['dates'] );
+			$a = get_option( self::DAILY );
+		}
+		return is_array( $a ) ? $a : array();
+	}
+
+	/**
+	 * Totals of the daily archive between two dates (Y-m-d, inclusive).
+	 *
+	 * @return array { clicks, impr, pos, days (with data), total (days in range) }
+	 */
+	public static function daily_window( $from, $to, $arch = null ) {
+		$arch  = null === $arch ? self::daily() : $arch;
+		$total = (int) round( ( strtotime( $to . ' 00:00 UTC' ) - strtotime( $from . ' 00:00 UTC' ) ) / DAY_IN_SECONDS ) + 1;
+		$c     = 0;
+		$i     = 0;
+		$p     = 0.0;
+		$n     = 0;
+		foreach ( $arch as $d => $v ) {
+			if ( $d >= $from && $d <= $to ) {
+				$c += $v[0];
+				$i += $v[1];
+				$p += $v[2];
+				$n++;
+			}
+		}
+		return array( 'clicks' => $c, 'impr' => $i, 'pos' => $i ? round( $p / $i, 1 ) : 0, 'days' => $n, 'total' => max( 1, $total ) );
+	}
 
 	public static function site() {
 		$s = get_option( self::OPTION );

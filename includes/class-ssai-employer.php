@@ -213,6 +213,78 @@ class SSAI_Employer {
 		return $out;
 	}
 
+	/**
+	 * Same shape as gsc(), built from the imported exports: totals and trend from the daily archive
+	 * (exact for the days it covers), searches and pages from the latest export (its own date range),
+	 * keyword positions from the rank history that every import adds to.
+	 *
+	 * @return array|null
+	 */
+	public static function gsc_offline( $rg ) {
+		$arch = SSAI_GSC_Import::daily();
+		$site = SSAI_GSC_Import::site();
+		if ( ! $arch && ! $site ) {
+			return null;
+		}
+		$win = function ( $r ) use ( $arch ) {
+			$w = SSAI_GSC_Import::daily_window( $r[0], $r[1], $arch );
+			return $w['days'] >= $w['total'] * 0.5 ? array( 'clicks' => $w['clicks'], 'impr' => $w['impr'], 'pos' => $w['pos'], 'days' => $w['days'], 'total' => $w['total'] ) : null;
+		};
+		$out = array(
+			'source'   => 'import',
+			'cur'      => $win( $rg['cur'] ),
+			'prev'     => $win( $rg['prev'] ),
+			'yoy'      => $win( $rg['yoy'] ),
+			'queries'  => array(),
+			'pqueries' => array(),
+			'pages'    => array(),
+			'ppages'   => array(),
+			'range'    => $site && ! empty( $site['range'] ) ? $site['range'] : '',
+		);
+		foreach ( $site && ! empty( $site['queries'] ) ? $site['queries'] : array() as $q ) {
+			$out['queries'][ $q['key'] ] = array( (int) $q['clicks'], (int) $q['impressions'], round( (float) $q['position'], 1 ) );
+		}
+		foreach ( $site && ! empty( $site['pages'] ) ? $site['pages'] : array() as $k => $p ) {
+			$u                   = 'https://' . SSAI_GSC_Import::url_key( $k );
+			$out['pages'][ $u ]  = array( (int) $p['clicks'], (int) $p['impressions'], round( (float) $p['position'], 1 ) );
+			if ( isset( $p['prev_clicks'] ) ) {
+				$out['ppages'][ $u ] = array( (int) $p['prev_clicks'], 0, 0 );
+			}
+		}
+		// Trend: months of the archive with at least half of their days.
+		$j            = self::jalali();
+		list( $y, $m ) = array_map( 'intval', explode( '-', $rg['key'] ) );
+		$trend        = array();
+		for ( $i = 11; $i >= 0; $i-- ) {
+			list( $ty, $tm ) = self::month_add( $y, $m, -$i );
+			$b               = self::month_bounds( $ty, $tm, $j );
+			$w               = SSAI_GSC_Import::daily_window( gmdate( 'Y-m-d', $b[0] ), gmdate( 'Y-m-d', $b[1] ), $arch );
+			if ( $w['days'] >= $w['total'] * 0.5 ) {
+				$trend[ sprintf( '%04d-%02d', $ty, $tm ) ] = array( 'label' => $j ? SSAI_Persian::month_name( $tm ) : date_i18n( 'M', gmmktime( 0, 0, 0, $tm, 1, $ty ) ), 'clicks' => $w['clicks'], 'days' => $w['days'], 'partial' => $w['days'] < $w['total'] );
+			}
+		}
+		$out['trend'] = $trend;
+		return $out;
+	}
+
+	/** Keyword position and clicks from the rank history between two dates: norm kw => [ pos, clicks ]. */
+	public static function rank_window( $from, $to ) {
+		if ( ! class_exists( 'SSAI_Rank' ) ) {
+			return array();
+		}
+		global $wpdb;
+		$t    = SSAI_Rank::table();
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $t ) ) !== $t ) { // phpcs:ignore WordPress.DB
+			return array();
+		}
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT kw, AVG(pos) AS pos, SUM(clicks) AS clicks FROM $t WHERE day BETWEEN %s AND %s AND pos > 0 GROUP BY kw", $from, $to ) ); // phpcs:ignore WordPress.DB
+		$out  = array();
+		foreach ( (array) $rows as $r ) {
+			$out[ $r->kw ] = array( round( (float) $r->pos, 1 ), (int) $r->clicks );
+		}
+		return $out;
+	}
+
 	/** Orders (all channels) of a date range: [ count, total ] or null without WooCommerce. */
 	public static function orders( $start, $end ) {
 		if ( ! function_exists( 'wc_get_orders' ) ) {
@@ -293,14 +365,27 @@ class SSAI_Employer {
 				$d['gsc'] = $g;
 			}
 		} else {
-			$d['notes'][] = 'سرچ کنسول وصل نیست؛ آمار ماهانه گوگل در این گزارش نیست. برای گزارش دقیق، سرچ کنسول را در افزونه وصل کنید.';
+			$off = self::gsc_offline( $rg );
+			if ( $off && ( $off['cur'] || $off['queries'] ) ) {
+				$d['gsc'] = $off;
+				if ( class_exists( 'SSAI_Rank' ) ) {
+					SSAI_Rank::from_import( true ); // Adds the latest export to the keyword history (incl. the target keywords).
+				}
+				if ( ! $off['cur'] ) {
+					$d['notes'][] = 'خروجی‌های واردشده سرچ کنسول کمتر از نیمی از روزهای این بازه را پوشش می‌دهند، پس بازدید این دوره حساب نشد. خروجی با بازه «Last 3 months» (یا یک بار «Last 16 months») وارد کنید.';
+				} elseif ( $off['cur']['days'] < $off['cur']['total'] ) {
+					$d['notes'][] = sprintf( 'داده %s روز از %s روز این بازه در خروجی‌های واردشده هست؛ عددها برای همین روزهاست.', number_format_i18n( $off['cur']['days'] ), number_format_i18n( $off['cur']['total'] ) );
+				}
+			} else {
+				$d['notes'][] = 'سرچ کنسول وصل نیست و خروجی آن هم وارد نشده؛ آمار گوگل در این گزارش نیست.';
+			}
 		}
 		if ( $d['gsc'] ) {
 			$g     = $d['gsc'];
 			$first = function ( $qs ) {
 				return count( array_filter( $qs, function ( $v ) { return $v[2] > 0 && $v[2] <= 10; } ) );
 			};
-			$d['first_page'] = array( $first( $g['queries'] ), $first( $g['pqueries'] ) );
+			$d['first_page'] = array( $first( $g['queries'] ), $g['pqueries'] ? $first( $g['pqueries'] ) : null );
 			$kw              = array();
 			$norm            = function ( $s ) { return class_exists( 'SSAI_Rank' ) ? SSAI_Rank::norm( $s ) : mb_strtolower( trim( $s ) ); };
 			$qn              = array();
@@ -312,6 +397,19 @@ class SSAI_Employer {
 				$qp[ $norm( $q ) ] = $v;
 			}
 			$map = class_exists( 'SSAI_Rank' ) ? SSAI_Rank::keywords() : array();
+			if ( isset( $g['source'] ) && 'import' === $g['source'] ) {
+				// The latest export covers its own range, not this month: positions come from the rank history only.
+				$qn = array();
+				$qp = array();
+				$rn = self::rank_window( $rg['cur'][0], $rg['cur'][1] );
+				$rp = self::rank_window( $rg['prev'][0], $rg['prev'][1] );
+				foreach ( $rn as $k => $v ) {
+					$qn[ $k ] = array( $v[1], 0, $v[0] );
+				}
+				foreach ( $rp as $k => $v ) {
+					$qp[ $k ] = array( $v[1], 0, $v[0] );
+				}
+			}
 			foreach ( self::target_keywords() as $k ) {
 				$n    = $norm( $k );
 				$kw[] = array(
@@ -579,7 +677,7 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 		<?php if ( $g && $g['cur'] ) : ?>
 			<div class="kpi"><div class="t">بازدید از گوگل</div><b><?php echo self::n( $g['cur']['clicks'] ); // phpcs:ignore ?></b><?php echo $g['prev'] ? self::delta( $g['prev']['clicks'], $g['cur']['clicks'] ) : ''; // phpcs:ignore ?><?php echo $g['yoy'] && $g['yoy']['clicks'] ? self::delta( $g['yoy']['clicks'], $g['cur']['clicks'], 'نسبت به سال قبل' ) : ''; // phpcs:ignore ?></div>
 			<div class="kpi"><div class="t">دفعات دیده‌شدن در گوگل</div><b><?php echo self::n( $g['cur']['impr'] ); // phpcs:ignore ?></b><?php echo $g['prev'] ? self::delta( $g['prev']['impr'], $g['cur']['impr'] ) : ''; // phpcs:ignore ?><?php echo $g['yoy'] && $g['yoy']['impr'] ? self::delta( $g['yoy']['impr'], $g['cur']['impr'], 'نسبت به سال قبل' ) : ''; // phpcs:ignore ?></div>
-			<div class="kpi"><div class="t">جستجوهایی که در صفحه اول گوگل هستیم</div><b><?php echo self::n( $d['first_page'][0] ); // phpcs:ignore ?></b><?php echo self::delta( $d['first_page'][1], $d['first_page'][0] ); // phpcs:ignore ?></div>
+			<div class="kpi"><div class="t">جستجوهایی که در صفحه اول گوگل هستیم<?php echo isset( $g['source'] ) && 'import' === $g['source'] && $g['range'] ? '<br><small>(' . esc_html( $g['range'] ) . ')</small>' : ''; ?></div><b><?php echo self::n( $d['first_page'][0] ); // phpcs:ignore ?></b><?php echo self::delta( $d['first_page'][1], $d['first_page'][0] ); // phpcs:ignore ?></div>
 		<?php endif; ?>
 		<?php if ( $d['orders'] && $d['orders']['cur'] ) : $o = $d['orders']; ?>
 			<div class="kpi"><div class="t">سفارش‌های فروشگاه (همه کانال‌ها)</div><b><?php echo self::n( $o['cur'][0] ); // phpcs:ignore ?></b><?php echo $o['prev'] ? self::delta( $o['prev'][0], $o['cur'][0] ) : ''; // phpcs:ignore ?><?php echo $o['yoy'] && $o['yoy'][0] ? self::delta( $o['yoy'][0], $o['cur'][0], 'نسبت به سال قبل' ) : ''; // phpcs:ignore ?></div>
@@ -604,7 +702,7 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 			<?php
 			$now = $k['now'];
 			$bef = $k['before'];
-			$tag = null === $now ? '<span class="muted">در نتایج دیده نشد</span>' : ( $now <= 3 ? '<span class="up">سه نتیجه اول</span>' : ( $now <= 10 ? '<span class="up">صفحه اول</span>' : ( $now <= 20 ? 'صفحه دوم' : 'دورتر' ) ) );
+			$tag = null === $now ? '<span class="muted">' . ( isset( $g['source'] ) && 'import' === $g['source'] ? 'داده این دوره نیست' : 'در نتایج دیده نشد' ) . '</span>' : ( $now <= 3 ? '<span class="up">سه نتیجه اول</span>' : ( $now <= 10 ? '<span class="up">صفحه اول</span>' : ( $now <= 20 ? 'صفحه دوم' : 'دورتر' ) ) );
 			$arr = null !== $now && null !== $bef && abs( $bef - $now ) >= 0.5 ? ( $now < $bef ? ' <span class="up">▲</span>' : ' <span class="down">▼</span>' ) : '';
 			?>
 			<tr><td><?php echo esc_html( $k['kw'] ); ?></td><td><?php echo null === $bef ? '—' : self::n( round( $bef ) ); // phpcs:ignore ?></td><td><?php echo null === $now ? '—' : self::n( round( $now ) ) . $arr; // phpcs:ignore ?></td><td><?php echo $tag; // phpcs:ignore ?></td><td><?php echo self::n( $k['clicks'] ); // phpcs:ignore ?></td></tr>
@@ -668,14 +766,14 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 			$q = $g['queries'];
 			uasort( $q, function ( $a, $b ) { return $b[0] * 1000 + $b[1] - ( $a[0] * 1000 + $a[1] ); } );
 			?>
-			<h3 style="font-size:14px">پرکلیک‌ترین جستجوها</h3>
+			<h3 style="font-size:14px">پرکلیک‌ترین جستجوها<?php echo isset( $g['source'] ) && 'import' === $g['source'] && $g['range'] ? ' <small class="muted">(بازه خروجی: ' . esc_html( $g['range'] ) . ')</small>' : ''; ?></h3>
 			<table><thead><tr><th>جستجو</th><th>بازدید</th><th>دفعات دیده‌شدن</th><th>جایگاه</th></tr></thead><tbody>
 			<?php foreach ( array_slice( $q, 0, 15, true ) as $k => $v ) : ?>
 				<tr><td><?php echo esc_html( $k ); ?></td><td><?php echo self::n( $v[0] ); // phpcs:ignore ?></td><td><?php echo self::n( $v[1] ); // phpcs:ignore ?></td><td><?php echo self::n( $v[2], 1 ); // phpcs:ignore ?></td></tr>
 			<?php endforeach; ?>
 			</tbody></table>
 			<?php if ( ! empty( $d['top_pages'] ) ) : ?>
-				<h3 style="font-size:14px">پربازدیدترین صفحه‌ها</h3>
+				<h3 style="font-size:14px">پربازدیدترین صفحه‌ها<?php echo isset( $g['source'] ) && 'import' === $g['source'] && $g['range'] ? ' <small class="muted">(بازه خروجی: ' . esc_html( $g['range'] ) . ')</small>' : ''; ?></h3>
 				<table><thead><tr><th>صفحه</th><th>بازدید</th><th>دوره قبل</th></tr></thead><tbody>
 				<?php foreach ( $d['top_pages'] as $p ) : ?>
 					<tr><td><?php echo esc_html( rawurldecode( (string) wp_parse_url( $p['url'], PHP_URL_PATH ) ) ); ?></td><td><?php echo self::n( $p['clicks'] ); // phpcs:ignore ?></td><td><?php echo self::n( $p['prev'] ); // phpcs:ignore ?></td></tr>
@@ -929,7 +1027,8 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 			<?php if ( '' !== $msg ) : ?><div class="notice notice-info is-dismissible"><p><?php echo esc_html( $msg ); ?></p></div><?php endif; ?>
 
 			<?php if ( ! SSAI_GSC::connected() ) : ?>
-				<div class="notice notice-warning inline"><p><strong>سرچ کنسول وصل نیست.</strong> گزارش کارفرما بدون آن عدد بازدید، نمودار روند و جایگاه کلمات را ندارد (خروجی‌های دستی واردشده بازه ماهانه ندارند و قابل استفاده نیستند). از منوی «سرچ کنسول» افزونه را وصل کنید؛ داده ۱۶ ماه گذشته هم بلافاصله در دسترس می‌شود.</p></div>
+				<?php $arch = SSAI_GSC_Import::daily(); ?>
+				<div class="notice notice-info inline"><p><strong>منبع داده: خروجی‌های واردشده سرچ کنسول.</strong> <?php echo $arch ? esc_html( sprintf( 'آرشیو روزانه از %s تا %s (%s روز).', SSAI_Persian::display_date( 'Y/m/d', strtotime( min( array_keys( $arch ) ) . ' 12:00 UTC' ) ), SSAI_Persian::display_date( 'Y/m/d', strtotime( max( array_keys( $arch ) ) . ' 12:00 UTC' ) ), number_format_i18n( count( $arch ) ) ) ) : 'هنوز خروجی کل سایتی وارد نشده است.'; ?> هر خروجی کل سایت که وارد می‌کنید روزهای خودش را به این آرشیو اضافه می‌کند. بهترین روش: یک بار بازه «Last 16 months» و بعد هر هفته «Last 3 months» را export و وارد کنید. بازدید ماه، مقایسه‌ها و نمودار از این آرشیو دقیق حساب می‌شوند؛ جستجوها و صفحه‌ها از آخرین خروجی می‌آیند. اتصال مستقیم سرچ کنسول دقیق‌تر است و ایمپورت لازم ندارد.</p></div>
 			<?php endif; ?>
 			<section class="ssai-card">
 				<p class="description">گزارش ساده و کوتاه برای کارفرمایی که سئو نمی‌داند: خلاصه با وضعیت رنگی، عددهای کلیدی در برابر دوره قبل و سال قبل، روند ۱۲ ماهه، جایگاه کلمات هدف، کارهای انجام‌شده و اثرشان، برنامه دوره بعد، کارهایی که از کارفرما لازم است و یادداشت شما. برند و لوگوی شما از «تنظیمات بیشتر › برند» می‌آید.</p>

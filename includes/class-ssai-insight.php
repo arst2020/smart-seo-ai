@@ -163,15 +163,33 @@ class SSAI_Insight {
 				);
 			}
 		} else {
-			$s = SSAI_GSC_Import::site();
-			if ( $s ) {
+			$s    = SSAI_GSC_Import::site();
+			$arch = SSAI_GSC_Import::daily();
+			if ( $arch ) {
+				$end  = min( strtotime( max( array_keys( $arch ) ) . ' 00:00 UTC' ), $now_ts - 3 * DAY_IN_SECONDS );
+				$cw   = SSAI_GSC_Import::daily_window( gmdate( 'Y-m-d', $end - ( $days - 1 ) * DAY_IN_SECONDS ), gmdate( 'Y-m-d', $end ), $arch );
+				$pw   = SSAI_GSC_Import::daily_window( gmdate( 'Y-m-d', $end - ( 2 * $days - 1 ) * DAY_IN_SECONDS ), gmdate( 'Y-m-d', $end - $days * DAY_IN_SECONDS ), $arch );
+				if ( $cw['days'] >= $cw['total'] * 0.5 ) {
+					$tq = $s && ! empty( $s['queries'] ) ? $s['queries'] : array();
+					usort( $tq, function ( $a, $b ) { return $b['clicks'] - $a['clicks']; } );
+					$d['search'] = array(
+						'source'      => 'daily archive of imported Search Console exports (period ends ' . gmdate( 'Y-m-d', $end ) . ', the last imported day)',
+						'now'         => array( 'clicks' => $cw['clicks'], 'impressions' => $cw['impr'], 'avg_position' => $cw['pos'], 'days_with_data' => $cw['days'] . '/' . $cw['total'] ),
+						'before'      => $pw['days'] >= $pw['total'] * 0.5 ? array( 'clicks' => $pw['clicks'], 'impressions' => $pw['impr'], 'avg_position' => $pw['pos'], 'days_with_data' => $pw['days'] . '/' . $pw['total'] ) : null,
+						'top_queries_of_latest_export' => array_map( function ( $q ) { return array( 'query' => $q['key'], 'clicks' => $q['clicks'], 'impr' => $q['impressions'], 'pos' => round( $q['position'], 1 ) ); }, array_slice( $tq, 0, 10 ) ),
+						'latest_export_range' => $s && ! empty( $s['range'] ) ? $s['range'] : '',
+					);
+					$d['notes'][] = 'Search Console is not connected; numbers come from imported exports. Searches and pages are from the latest export range, not from the analysed period.';
+				}
+			}
+			if ( ! $d['search'] && $s ) {
 				$d['search'] = array(
 					'source' => 'imported Search Console export (' . gmdate( 'Y-m-d', (int) $s['time'] ) . '), its own date range',
 					'now'    => array( 'clicks' => (int) $s['totals']['clicks'], 'impressions' => (int) $s['totals']['impressions'] ),
 					'before' => ! empty( $s['prev_totals'] ) ? array( 'clicks' => (int) $s['prev_totals']['clicks'], 'impressions' => (int) $s['prev_totals']['impressions'] ) : null,
 				);
 				$d['notes'][] = 'Search Console is not connected; only an imported export is available, so period comparison is limited.';
-			} else {
+			} elseif ( ! $d['search'] ) {
 				$d['notes'][] = 'No Search Console data at all.';
 			}
 		}
