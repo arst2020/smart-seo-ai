@@ -268,6 +268,7 @@ class SSAI_Insight {
 			. "You get ONLY the site's real data as JSON. Rules:\n"
 			. "- Use only numbers and facts that are in the data. Never invent numbers, pages, queries, competitors or causes. If the data cannot explain something, say it is uncertain.\n"
 			. "- Link causes to evidence: a change approved before a rise, a Google ranking update in the same dates, a position drop, lower demand (impressions down but position stable), lower CTR (impressions stable, clicks down).\n"
+			. "- Do not blame (or credit) approved changes for a drop (or rise) unless approved_changes has an effect with enough days for those pages; changes in the same weeks are not proof.\n"
 			. "- Actions must be concrete, ordered by expected impact, and doable with the plugin tools listed. Prefer fixing existing pages (titles/meta of pages near the first page, refreshing decayed pages, merging competing pages, linking deep or unreachable pages) over generic advice.\n"
 			. "- tool must be one of: " . implode( ', ', array_keys( self::tools() ) ) . ". page must be a path that appears in the data, or \"\".\n"
 			. '- Write all text in ' . ( $fa ? 'Persian (Farsi), plain and clear for a non-expert' : 'English' ) . ". Keep sentences short.\n"

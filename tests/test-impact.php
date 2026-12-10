@@ -21,3 +21,20 @@ eq( $m['before']['clicks'], 100, 'partial before matches length' );
 $m = SSAI_Impact::measure( $series, $change, $change + 8 * 86400 );
 ok( null === $m['before'], 'too early' );
 eq( SSAI_Impact::pct( 0, 5 ), null, 'no percentage from zero' );
+// Imported export that ends 5 days after the change: the days after it are unknown, not zero.
+$imp = array();
+for ( $d = -40; $d <= 5; $d++ ) {
+	$imp[ gmdate( 'Y-m-d', $change + $d * 86400 ) ] = array( 12, 100, 500 );
+}
+$m = SSAI_Impact::measure( $imp, $change, $change + 60 * 86400 );
+ok( null === $m['before'] && ! empty( $m['nodata'] ), 'export ending soon after the change is not measured as a drop' );
+$m = SSAI_Impact::measure( array(), $change );
+ok( null === $m['before'], 'no series, no measurement' );
+// Export covering 20 days after the change: compare 17 days on both sides.
+$imp = array();
+for ( $d = -40; $d <= 20; $d++ ) {
+	$imp[ gmdate( 'Y-m-d', $change + $d * 86400 ) ] = array( 10, 100, 500 );
+}
+$m = SSAI_Impact::measure( $imp, $change, $change + 90 * 86400 );
+eq( $m['days'], 18, 'window limited to the days the export covers' );
+eq( $m['after']['clicks'], $m['before']['clicks'], 'equal traffic shows no change' );

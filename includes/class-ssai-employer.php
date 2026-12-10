@@ -377,22 +377,32 @@ class SSAI_Employer {
 			$in['expert_analysis'] = array( 'summary' => $tech['summary'], 'happened' => $tech['happened'], 'actions' => array_slice( $tech['actions'], 0, 6 ) );
 		}
 		$sys = "You write the summary of a monthly SEO report for a business owner who does NOT know SEO.\n"
-			. "Rules: use only the numbers in the data; never invent. No jargon (no CTR, SERP, canonical, schema, impressions — say 'times seen in Google', 'visits from Google'). Short sentences, friendly and honest; mention drops with their likely reason and the fix. Orders are all orders of the shop, not only from Google — never claim they came from SEO.\n"
-			. "status: up (clearly better), flat, or down (clearly worse).\n"
+			. "Rules:\n"
+			. "- Use only the numbers in the data; never invent or estimate numbers.\n"
+			. "- Talk only about the report period (" . $d['range']['label'] . "). expert_analysis is background from another date range: use it only to explain causes or plan work, never quote its numbers as this period's numbers.\n"
+			. "- If google is null, Google numbers are NOT available: status must be \"nodata\", say plainly that visits from Google could not be measured for this period because Search Console is not connected, and do not say visits went up or down.\n"
+			. "- Do not say that the work done caused a drop or a rise unless work_done.effect has n >= 3; even then say 'probably'.\n"
+			. "- No technical words. Do not write: CTR, SERP, alt, meta, متا, schema, اسکیما, canonical, index, ایندکس, crawl, robot, ربات, redirect, ریدایرکت, 301, 404, orphan, slug. Say instead: 'title shown in Google', 'short description shown in Google', 'image descriptions', 'pages Google can't reach', 'links between pages'.\n"
+			. "- Short, friendly, honest sentences. Mention problems with their likely reason and the fix. Orders are all orders of the shop, not only from Google — never claim they came from SEO.\n"
+			. "- status: up (clearly better than the previous period), flat, down (clearly worse), nodata (no Google numbers).\n"
 			. "Write in Persian (Farsi).\n"
-			. 'Return JSON {"status":"up|flat|down","headline":"one short sentence","summary":"3-4 sentences","happened":[{"text":"","reason":""}],"plan":[{"task":"","expected":""}],"client_tasks":["things only the owner can do, if any"]}. happened: 2-4 items. plan: 3-5 items.';
+			. 'Return JSON {"status":"up|flat|down|nodata","headline":"one short sentence","summary":"3-4 sentences","happened":[{"text":"","reason":""}],"plan":[{"task":"","expected":""}],"client_tasks":["things only the owner can do, if any"]}. happened: 2-4 items. plan: 3-5 items.';
 		SSAI_AI_Client::$min_timeout = 120;
 		$r = SSAI_AI_Client::chat_json( $sys, wp_json_encode( $in, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) );
 		if ( is_wp_error( $r ) ) {
 			return $r;
 		}
-		return self::clean_ai( $r );
+		$out = self::clean_ai( $r );
+		if ( ! $g ) {
+			$out['status'] = 'nodata';
+		}
+		return $out;
 	}
 
 	public static function clean_ai( $r ) {
 		$s   = function ( $v ) { return is_string( $v ) ? trim( wp_strip_all_tags( $v ) ) : ''; };
 		$out = array(
-			'status'       => isset( $r['status'] ) && in_array( $r['status'], array( 'up', 'flat', 'down' ), true ) ? $r['status'] : 'flat',
+			'status'       => isset( $r['status'] ) && in_array( $r['status'], array( 'up', 'flat', 'down', 'nodata' ), true ) ? $r['status'] : 'flat',
 			'headline'     => $s( isset( $r['headline'] ) ? $r['headline'] : '' ),
 			'summary'      => $s( isset( $r['summary'] ) ? $r['summary'] : '' ),
 			'happened'     => array(),
@@ -511,7 +521,7 @@ class SSAI_Employer {
 		$g      = $d['gsc'];
 		$rg     = $d['range'];
 		$status = $ai ? $ai['status'] : '';
-		$st     = array( 'up' => array( 'رو به رشد', '#1e7e34', '#e7f5ea' ), 'flat' => array( 'ثابت', '#996800', '#fcf6e5' ), 'down' => array( 'افت — نیاز به توجه', '#b32d2e', '#fcf0f1' ) );
+		$st     = array( 'up' => array( 'رو به رشد', '#1e7e34', '#e7f5ea' ), 'flat' => array( 'ثابت', '#996800', '#fcf6e5' ), 'down' => array( 'افت — نیاز به توجه', '#b32d2e', '#fcf0f1' ), 'nodata' => array( 'آمار گوگل در دسترس نیست', '#50575e', '#f0f0f1' ) );
 		$date   = function ( $ymd ) { return SSAI_Persian::display_date( 'Y/m/d', strtotime( $ymd . ' 12:00 UTC' ) ); };
 		ob_start();
 		?>
@@ -560,7 +570,9 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 			<div><?php echo esc_html( $ai['summary'] ); ?></div>
 		</div>
 	<?php endif; ?>
-	<?php foreach ( $d['notes'] as $nt ) : ?><p class="muted"><?php echo esc_html( $nt ); ?></p><?php endforeach; ?>
+	<?php if ( $d['notes'] ) : ?>
+		<div class="<?php echo $g ? 'muted' : 'note'; ?>" style="<?php echo $g ? '' : 'border:1px solid #dcdcde'; ?>"><?php echo esc_html( implode( ' ', $d['notes'] ) ); ?></div>
+	<?php endif; ?>
 
 	<h2>عددهای کلیدی</h2>
 	<div class="kpis">
@@ -916,6 +928,9 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 			<hr class="wp-header-end">
 			<?php if ( '' !== $msg ) : ?><div class="notice notice-info is-dismissible"><p><?php echo esc_html( $msg ); ?></p></div><?php endif; ?>
 
+			<?php if ( ! SSAI_GSC::connected() ) : ?>
+				<div class="notice notice-warning inline"><p><strong>سرچ کنسول وصل نیست.</strong> گزارش کارفرما بدون آن عدد بازدید، نمودار روند و جایگاه کلمات را ندارد (خروجی‌های دستی واردشده بازه ماهانه ندارند و قابل استفاده نیستند). از منوی «سرچ کنسول» افزونه را وصل کنید؛ داده ۱۶ ماه گذشته هم بلافاصله در دسترس می‌شود.</p></div>
+			<?php endif; ?>
 			<section class="ssai-card">
 				<p class="description">گزارش ساده و کوتاه برای کارفرمایی که سئو نمی‌داند: خلاصه با وضعیت رنگی، عددهای کلیدی در برابر دوره قبل و سال قبل، روند ۱۲ ماهه، جایگاه کلمات هدف، کارهای انجام‌شده و اثرشان، برنامه دوره بعد، کارهایی که از کارفرما لازم است و یادداشت شما. برند و لوگوی شما از «تنظیمات بیشتر › برند» می‌آید.</p>
 				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -930,7 +945,7 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 			<section class="ssai-card">
 				<h2>۱. خلاصه برای کارفرما (هوش مصنوعی)</h2>
 				<?php if ( $dr['ai'] ) : ?>
-					<p><strong><?php echo esc_html( $dr['ai']['headline'] ); ?></strong> <span class="description">(<?php echo esc_html( array( 'up' => 'رو به رشد', 'flat' => 'ثابت', 'down' => 'افت' )[ $dr['ai']['status'] ] ); ?>)</span></p>
+					<p><strong><?php echo esc_html( $dr['ai']['headline'] ); ?></strong> <span class="description">(<?php echo esc_html( array( 'up' => 'رو به رشد', 'flat' => 'ثابت', 'down' => 'افت', 'nodata' => 'بدون آمار گوگل' )[ $dr['ai']['status'] ] ); ?>)</span></p>
 					<p><?php echo esc_html( $dr['ai']['summary'] ); ?></p>
 				<?php else : ?>
 					<p class="description">هنوز ساخته نشده. اگر نسازید، موقع «نهایی کردن» خودکار ساخته می‌شود.</p>

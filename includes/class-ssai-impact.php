@@ -19,6 +19,11 @@ class SSAI_Impact {
 
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 48 );
+		if ( '2' !== get_option( 'ssai_impact_v' ) ) {
+			// 3.2.1: earlier versions counted days after an imported export as zero clicks; drop that summary.
+			delete_option( self::SUM );
+			update_option( 'ssai_impact_v', '2', false );
+		}
 	}
 
 	public static function menu() {
@@ -82,7 +87,11 @@ class SSAI_Impact {
 			if ( is_wp_error( $r ) ) {
 				return null;
 			}
+			// Search Console leaves out days without impressions: those are real zeros, so fill the whole range.
 			$out = array();
+			for ( $t = max( $from_ts, time() - 480 * DAY_IN_SECONDS ); $t <= time() - self::LAG * DAY_IN_SECONDS; $t += DAY_IN_SECONDS ) {
+				$out[ gmdate( 'Y-m-d', $t ) ] = array( 0, 0, 0.0 );
+			}
 			foreach ( isset( $r['rows'] ) ? $r['rows'] : array() as $row ) {
 				$out[ $row['keys'][0] ] = array( (int) $row['clicks'], (int) $row['impressions'], (float) $row['position'] * (int) $row['impressions'] );
 			}
@@ -134,15 +143,26 @@ class SSAI_Impact {
 	public static function measure( $series, $time, $now = null ) {
 		$now   = null === $now ? time() : $now;
 		$day   = 86400;
+		$time  = strtotime( gmdate( 'Y-m-d', $time ) . ' 00:00 UTC' ); // Whole days.
 		$start = $time + self::SKIP * $day;
-		$avail = (int) floor( ( $now - self::LAG * $day - $start ) / $day ) + 1;
-		if ( $avail < 7 ) {
-			return array( 'days' => max( 0, $avail ), 'done' => false, 'before' => null, 'after' => null );
+		if ( ! $series ) {
+			return array( 'days' => 0, 'done' => false, 'before' => null, 'after' => null, 'nodata' => true );
 		}
-		$n      = min( self::WINDOW, $avail );
+		// Only compare days the data really covers (an imported export stops at its own end date;
+		// days after it are unknown, not zero).
+		$keys   = array_keys( $series );
+		$first  = strtotime( min( $keys ) . ' 00:00 UTC' );
+		$last   = strtotime( max( $keys ) . ' 00:00 UTC' );
+		$end    = min( $now - self::LAG * $day, $last );
+		$avail  = (int) floor( ( $end - $start ) / $day ) + 1;
+		$before = (int) floor( ( $time - $first ) / $day );
+		$n      = min( self::WINDOW, $avail, $before );
+		if ( $n < 7 ) {
+			return array( 'days' => max( 0, $n ), 'done' => false, 'before' => null, 'after' => null, 'nodata' => $avail < 7 && $last < $now - ( self::LAG + 2 ) * $day );
+		}
 		$after  = self::window( $series, gmdate( 'Y-m-d', $start ), gmdate( 'Y-m-d', $start + ( $n - 1 ) * $day ) );
-		$before = self::window( $series, gmdate( 'Y-m-d', $time - $n * $day ), gmdate( 'Y-m-d', $time - $day ) );
-		return array( 'days' => $n, 'done' => $n >= self::WINDOW, 'before' => $before, 'after' => $after );
+		$bef    = self::window( $series, gmdate( 'Y-m-d', $time - $n * $day ), gmdate( 'Y-m-d', $time - $day ) );
+		return array( 'days' => $n, 'done' => $n >= self::WINDOW, 'before' => $bef, 'after' => $after );
 	}
 
 	/** Percentage change, or null when there is nothing to compare. */
@@ -309,6 +329,8 @@ class SSAI_Impact {
 								<td title="<?php echo esc_attr( mb_substr( wp_strip_all_tags( $r['new'] ), 0, 200 ) ); ?>"><?php echo esc_html( isset( $fields[ $r['field'] ] ) ? $fields[ $r['field'] ] : $r['field'] ); ?></td>
 								<?php if ( $r['nodata'] ) : ?>
 									<td colspan="5" class="description">داده سرچ کنسول برای این صفحه نیست</td>
+								<?php elseif ( ! $m['before'] && ! empty( $m['nodata'] ) ) : ?>
+									<td colspan="5" class="description">داده سرچ کنسول برای بعد از این تغییر نیست (خروجی واردشده قدیمی‌تر از تغییر است؛ خروجی تازه وارد کنید یا سرچ کنسول را وصل کنید)</td>
 								<?php elseif ( ! $m['before'] ) : ?>
 									<td colspan="5" class="description"><?php echo esc_html( sprintf( 'هنوز زود است (%s روز داده؛ دست‌کم ۷ روز لازم است)', number_format_i18n( $m['days'] ) ) ); ?></td>
 								<?php else : ?>
