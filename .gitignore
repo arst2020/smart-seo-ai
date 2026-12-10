@@ -2,3 +2,5 @@
 .DS_Store
 Thumbs.db
 node_modules/
+relay/config.php
+relay/data/

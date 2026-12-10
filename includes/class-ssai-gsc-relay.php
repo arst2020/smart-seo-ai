@@ -1,0 +1,168 @@
+<?php
+/**
+ * Search Console relay client and connection health.
+ *
+ * The relay (folder "relay" of the repository) runs on another server that can reach Google.
+ * SSAI_GSC uses it when there is no direct connection, or when the direct connection fails.
+ * Requests are signed with HMAC-SHA256 of "{time}\n{body}" using the shared key.
+ *
+ * @package SmartSEOAI
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class SSAI_GSC_Relay {
+
+	const STATUS = 'ssai_gsc_status';
+	const ALERT  = 172800; // A failing source is reported after this long.
+
+	public static function init() {
+		add_action( 'admin_notices', array( __CLASS__, 'notice' ) );
+	}
+
+	public static function configured() {
+		return '' !== (string) SSAI_GSC::get( 'relay_url' ) && '' !== (string) SSAI_GSC::get( 'relay_key' );
+	}
+
+	/** Relay addresses must be https (plain http is accepted only for this machine, for testing). */
+	public static function valid_url( $url ) {
+		$p = wp_parse_url( (string) $url );
+		if ( empty( $p['scheme'] ) || empty( $p['host'] ) ) {
+			return false;
+		}
+		return 'https' === $p['scheme'] || ( 'http' === $p['scheme'] && in_array( $p['host'], array( 'localhost', '127.0.0.1' ), true ) );
+	}
+
+	/** Headers of a signed request. */
+	public static function sign( $raw, $key, $time = null ) {
+		$time = null === $time ? time() : $time;
+		return array(
+			'Content-Type'     => 'application/json',
+			'X-SSAI-Time'      => (string) $time,
+			'X-SSAI-Signature' => hash_hmac( 'sha256', $time . "\n" . $raw, $key ),
+		);
+	}
+
+	/**
+	 * One relay operation: ping | sites | query | inspect.
+	 *
+	 * @return array|WP_Error Google's answer.
+	 */
+	public static function call( $op, $site = '', $body = array() ) {
+		if ( ! self::configured() ) {
+			return new WP_Error( 'ssai_relay_off', 'سرور واسط تنظیم نشده است.' );
+		}
+		$url = (string) SSAI_GSC::get( 'relay_url' );
+		if ( ! self::valid_url( $url ) ) {
+			return new WP_Error( 'ssai_relay_url', 'آدرس سرور واسط باید با https شروع شود.' );
+		}
+		$raw = wp_json_encode(
+			array(
+				'op'   => $op,
+				'site' => $site,
+				'body' => (object) $body,
+			)
+		);
+		$res = wp_remote_post(
+			$url,
+			array(
+				'timeout' => 60,
+				'headers' => self::sign( $raw, (string) SSAI_GSC::get( 'relay_key' ) ),
+				'body'    => $raw,
+			)
+		);
+		return self::decode( $res );
+	}
+
+	public static function decode( $res ) {
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'ssai_relay_http', 'اتصال به سرور واسط ناموفق بود: ' . $res->get_error_message() );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $res );
+		$data = json_decode( (string) wp_remote_retrieve_body( $res ), true );
+		if ( ! is_array( $data ) ) {
+			return new WP_Error( 'ssai_relay_bad', 'سرور واسط پاسخ معتبری نداد (کد ' . $code . '). آدرس را بررسی کنید؛ باید آدرس پوشه‌ای باشد که index.php واسط در آن است.' );
+		}
+		if ( empty( $data['ok'] ) ) {
+			$msg = isset( $data['error'] ) ? (string) $data['error'] : 'خطای ناشناخته';
+			if ( 401 === $code ) {
+				$msg .= ' — کلید افزونه با کلید config.php واسط یکی نیست، یا ساعت یکی از دو سرور تنظیم نیست.';
+			}
+			return new WP_Error( 'ssai_relay_api', 'سرور واسط: ' . $msg, array( 'status' => isset( $data['status'] ) ? (int) $data['status'] : $code ) );
+		}
+		return isset( $data['data'] ) && is_array( $data['data'] ) ? $data['data'] : array();
+	}
+
+	/* ------------------------------------------------------------ Health */
+
+	public static function status() {
+		$s = get_option( self::STATUS, array() );
+		$s = is_array( $s ) ? $s : array();
+		foreach ( array( 'direct', 'relay' ) as $k ) {
+			$s[ $k ] = wp_parse_args( isset( $s[ $k ] ) ? (array) $s[ $k ] : array(), array( 'ok' => 0, 'fail' => 0, 'error' => '' ) );
+		}
+		$s += array( 'source' => '', 'at' => 0 );
+		return $s;
+	}
+
+	/**
+	 * Records the outcome of a call. The option is written only when something changes, or at most hourly.
+	 *
+	 * @param string          $src direct | relay.
+	 * @param array|WP_Error  $r   Result.
+	 */
+	public static function record( $src, $r ) {
+		$s   = self::status();
+		$now = time();
+		$old = $s;
+		if ( is_wp_error( $r ) ) {
+			$s[ $src ]['fail']  = $s[ $src ]['fail'] ? $s[ $src ]['fail'] : $now;
+			$s[ $src ]['error'] = mb_substr( $r->get_error_message(), 0, 300 );
+		} else {
+			$s[ $src ]['ok']    = $now;
+			$s[ $src ]['fail']  = 0;
+			$s[ $src ]['error'] = '';
+			$s['source']        = $src;
+			$s['at']            = $now;
+		}
+		$changed = $old[ $src ]['fail'] !== $s[ $src ]['fail'] || $old['source'] !== $s['source'] || $old[ $src ]['error'] !== $s[ $src ]['error'];
+		if ( $changed || $now - (int) $old[ $src ]['ok'] > HOUR_IN_SECONDS ) {
+			update_option( self::STATUS, $s, false );
+		}
+	}
+
+	/** Problems worth telling the admin about, as plain sentences. */
+	public static function problems( $now = null ) {
+		$now = null === $now ? time() : $now;
+		$s   = self::status();
+		$out = array();
+		$fmt = function ( $t ) {
+			return SSAI_Persian::display_date( 'Y/m/d', $t );
+		};
+		if ( SSAI_GSC::has_direct() && $s['direct']['fail'] && $now - $s['direct']['fail'] > self::ALERT ) {
+			$out[] = sprintf( 'اتصال مستقیم سرچ کنسول از %s خطا می‌دهد: %s', $fmt( $s['direct']['fail'] ), $s['direct']['error'] ) . ( self::configured() && ! $s['relay']['fail'] ? ' — داده فعلاً از سرور واسط می‌آید.' : '' );
+		}
+		if ( self::configured() && $s['relay']['fail'] && $now - $s['relay']['fail'] > self::ALERT ) {
+			$out[] = sprintf( 'سرور واسط سرچ کنسول از %s خطا می‌دهد: %s', $fmt( $s['relay']['fail'] ), $s['relay']['error'] );
+		}
+		return $out;
+	}
+
+	public static function source_label() {
+		$s = self::status();
+		return 'relay' === $s['source'] ? 'سرور واسط' : ( 'direct' === $s['source'] ? 'اتصال مستقیم' : '' );
+	}
+
+	public static function notice() {
+		if ( ! current_user_can( 'ssai_reports' ) ) {
+			return;
+		}
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || false === strpos( (string) $screen->id, 'smart-seo-ai' ) ) {
+			return;
+		}
+		foreach ( self::problems() as $p ) {
+			echo '<div class="notice notice-warning"><p><strong>Smart SEO AI:</strong> ' . esc_html( $p ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=smart-seo-ai-gsc' ) ) . '">تنظیمات سرچ کنسول</a></p></div>';
+		}
+	}
+}

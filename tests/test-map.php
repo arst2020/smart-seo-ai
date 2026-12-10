@@ -1,6 +1,6 @@
 <?php
 // Graph building of the graphical site map on a small fake site.
-foreach ( array( 'gsc-import', 'gsc', 'admin', 'report', 'map' ) as $c ) {
+foreach ( array( 'gsc-import', 'gsc', 'gsc-relay', 'admin', 'report', 'map' ) as $c ) {
 	require_once SSAI_DIR . 'includes/class-ssai-' . $c . '.php';
 }
 if ( ! function_exists( 'get_post_types' ) ) {

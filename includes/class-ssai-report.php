@@ -635,8 +635,11 @@ class SSAI_Report {
 				<div class="notice notice-<?php echo esc_attr( $notice['type'] ); ?>"><p><?php echo esc_html( $notice['msg'] ); ?></p></div>
 			<?php endif; ?>
 			<?php if ( SSAI_GSC::connected() ) : ?>
-				<div class="notice notice-success inline"><p>✓ وصل است — ویژگی: <code dir="ltr"><?php echo esc_html( $o['site'] ); ?></code> <?php echo $o['email'] ? '— حساب سرویس: <code dir="ltr">' . esc_html( $o['email'] ) . '</code>' : ''; ?></p></div>
+				<div class="notice notice-success inline"><p>✓ وصل است — ویژگی: <code dir="ltr"><?php echo esc_html( $o['site'] ); ?></code> <?php echo $o['email'] && SSAI_GSC::has_direct() ? '— حساب سرویس: <code dir="ltr">' . esc_html( $o['email'] ) . '</code>' : ''; ?><?php echo SSAI_GSC_Relay::source_label() ? ' — آخرین داده از: <strong>' . esc_html( SSAI_GSC_Relay::source_label() ) . '</strong>' : ''; ?></p></div>
 			<?php endif; ?>
+			<?php foreach ( SSAI_GSC_Relay::problems() as $pr ) : ?>
+				<div class="notice notice-warning inline"><p><?php echo esc_html( $pr ); ?></p></div>
+			<?php endforeach; ?>
 			<p>دسترسی فقط خواندنی است (<code>webmasters.readonly</code>)؛ افزونه چیزی را در سرچ کنسول تغییر نمی‌دهد. اطلاعات اتصال فقط در دیتابیس سایت شما ذخیره می‌شود.</p>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
@@ -676,12 +679,24 @@ class SSAI_Report {
 					<p><button class="button button-primary" name="connect" value="1">اتصال با گوگل</button></p>
 				</div>
 
+				<h2>سرور واسط (پشتیبان)</h2>
+				<p>اگر سرور این سایت به گوگل دسترسی ندارد یا اتصال مستقیم قطع شود، داده از «سرور واسط» گرفته می‌شود: برنامه کوچکی که روی یک ساب‌دامین در سروری با دسترسی به گوگل نصب می‌کنید. فایل آن (<code>smart-seo-ai-relay.zip</code>) کنار هر نسخه افزونه در صفحه انتشار GitHub هست و راهنمای نصب داخل آن است. ترتیب استفاده: اول اتصال مستقیم (اگر تنظیم شده)، اگر خطا داد سرور واسط، و اگر آن هم نبود آخرین خروجی واردشده. بدون اتصال مستقیم هم فقط با سرور واسط کار می‌کند.</p>
+				<?php $rs = SSAI_GSC_Relay::status(); ?>
+				<table class="form-table" role="presentation">
+					<tr><th>آدرس سرور واسط</th><td><input type="url" name="relay_url" class="large-text" dir="ltr" placeholder="https://gsc.example.com/" value="<?php echo esc_attr( $o['relay_url'] ); ?>"><p class="description">برای حذف سرور واسط، این خانه را خالی کنید و ذخیره کنید.</p></td></tr>
+					<tr><th>کلید</th><td><input type="password" name="relay_key" class="regular-text" dir="ltr" autocomplete="new-password" placeholder="<?php echo $o['relay_key'] ? esc_attr( '•••••• ذخیره شده' ) : esc_attr( 'همان کلید config.php واسط' ); ?>"></td></tr>
+					<?php if ( SSAI_GSC_Relay::configured() && ( $rs['relay']['ok'] || $rs['relay']['fail'] ) ) : ?>
+						<tr><th>وضعیت</th><td><?php echo $rs['relay']['fail'] ? '<span class="ssai-err">' . esc_html( 'خطا از ' . SSAI_Persian::display_date( 'Y/m/d H:i', $rs['relay']['fail'] ) . ': ' . $rs['relay']['error'] ) . '</span>' : esc_html( '✓ آخرین پاسخ موفق: ' . SSAI_Persian::display_date( 'Y/m/d H:i', $rs['relay']['ok'] ) ); ?></td></tr>
+					<?php endif; ?>
+				</table>
+				<p><button class="button" name="relay_test" value="1">ذخیره و آزمایش سرور واسط</button></p>
+
 				<?php if ( SSAI_GSC::has_credentials() ) : ?>
 					<h2>ویژگی (Property) سایت</h2>
 					<?php if ( is_wp_error( $sites ) ) : ?>
 						<div class="notice notice-error inline"><p><?php echo esc_html( $sites->get_error_message() ); ?></p></div>
 					<?php elseif ( ! $sites ) : ?>
-						<p class="ssai-err">هیچ ویژگی‌ای در دسترس نیست. ایمیل حساب سرویس را در سرچ کنسول به کاربران اضافه کنید.</p>
+						<p class="ssai-err">هیچ ویژگی‌ای در دسترس نیست. ایمیل حساب سرویس را در سرچ کنسول به کاربران اضافه کنید (و در سرور واسط، ویژگی را در فهرست sites همین کلید بگذارید).</p>
 					<?php else : ?>
 						<select name="site">
 							<?php foreach ( $sites as $s ) : ?>

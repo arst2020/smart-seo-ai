@@ -122,6 +122,8 @@ class SSAI_Weekly {
 				$d['changes'] += $c['time'] >= time() - 7 * DAY_IN_SECONDS ? 1 : 0;
 			}
 		}
+		$d['gsc_source']   = $d['gsc'] && class_exists( 'SSAI_GSC_Relay' ) && SSAI_GSC_Relay::configured() ? SSAI_GSC_Relay::source_label() : '';
+		$d['gsc_problems'] = class_exists( 'SSAI_GSC_Relay' ) ? SSAI_GSC_Relay::problems() : array();
 		$d['bing'] = null;
 		if ( class_exists( 'SSAI_Bing' ) && SSAI_Bing::connected() ) {
 			$b = SSAI_Bing::data();
@@ -163,6 +165,9 @@ class SSAI_Weekly {
 			$L[] = array( sprintf( 'کلیک: %s (%s)', $n( $b['clicks'] ), self::pct( $a['clicks'], $b['clicks'] ) ), '' );
 			$L[] = array( sprintf( 'نمایش: %s (%s)', $n( $b['impr'] ), self::pct( $a['impr'], $b['impr'] ) ), '' );
 			$L[] = array( sprintf( 'میانگین جایگاه: %s (قبل: %s)', $n( $b['pos'], 1 ), $n( $a['pos'], 1 ) ), '' );
+			if ( ! empty( $d['gsc_source'] ) ) {
+				$L[] = array( 'منبع داده: ' . $d['gsc_source'], 'muted' );
+			}
 			if ( $d['up'] ) {
 				$L[] = array( 'بیشترین رشد', 'h2' );
 				foreach ( $d['up'] as $u => $x ) {
@@ -198,6 +203,12 @@ class SSAI_Weekly {
 			$L[] = array( 'تحلیل هوش مصنوعی و کارهای پیشنهادی', 'h2' );
 			foreach ( $d['insight'] as $x ) {
 				$L[] = array( $x, '' );
+			}
+		}
+		if ( ! empty( $d['gsc_problems'] ) ) {
+			$L[] = array( 'هشدار اتصال سرچ کنسول', 'h2' );
+			foreach ( $d['gsc_problems'] as $x ) {
+				$L[] = array( '⚠ ' . $x, 'down' );
 			}
 		}
 		$L[] = array( 'کارهای این هفته', 'h2' );

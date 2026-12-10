@@ -40,8 +40,10 @@ jobs:
         if: steps.v.outputs.exists == '0'
         run: |
           mkdir -p build/smart-seo-ai
-          rsync -a --exclude '.git' --exclude '.github' --exclude 'tests' --exclude 'tools' --exclude 'build' --exclude '.gitignore' ./ build/smart-seo-ai/
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'tests' --exclude 'tools' --exclude 'relay' --exclude 'build' --exclude '.gitignore' ./ build/smart-seo-ai/
           cd build && zip -qr smart-seo-ai.zip smart-seo-ai
+          cd .. && mkdir -p build/relay && rsync -a --exclude 'config.php' --exclude 'data' relay/ build/relay/ssai-relay/
+          cd build/relay && zip -qr ../smart-seo-ai-relay.zip ssai-relay
 
       - name: Sign
         if: steps.v.outputs.exists == '0'
@@ -54,6 +56,6 @@ jobs:
         run: |
           VER="${{ steps.v.outputs.version }}"
           awk -v v="$VER" 'index($0,"= " v " ")==1{f=1;next} /^= [0-9]/{if(f)exit} f' readme.txt > notes.md
-          gh release create "v$VER" build/smart-seo-ai.zip build/smart-seo-ai.zip.sig --target "$GITHUB_SHA" --title "$VER" --notes-file notes.md
+          gh release create "v$VER" build/smart-seo-ai.zip build/smart-seo-ai.zip.sig build/smart-seo-ai-relay.zip --target "$GITHUB_SHA" --title "$VER" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}

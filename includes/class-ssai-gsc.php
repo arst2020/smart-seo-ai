@@ -35,6 +35,8 @@ class SSAI_GSC {
 				'refresh_token' => '',
 				'site'          => '',
 				'email'         => '',
+				'relay_url'     => '',
+				'relay_key'     => '',
 			)
 		);
 		return null === $key ? $o : ( isset( $o[ $key ] ) ? $o[ $key ] : null );
@@ -43,18 +45,25 @@ class SSAI_GSC {
 	private static function save( $o ) {
 		update_option( self::OPTION, $o, false );
 		delete_transient( 'ssai_gsc_token' );
+		delete_transient( 'ssai_gsc_direct_skip' );
 	}
 
 	public static function redirect_uri() {
 		return admin_url( 'admin-post.php?action=ssai_gsc_oauth' );
 	}
 
-	public static function has_credentials() {
+	/** Credentials for a direct connection from this server to Google. */
+	public static function has_direct() {
 		$o = self::get();
 		if ( 'service' === $o['mode'] ) {
 			return '' !== $o['sa_json'];
 		}
 		return '' !== $o['refresh_token'];
+	}
+
+	/** A direct connection or a relay (folder "relay" of the plugin's repository). */
+	public static function has_credentials() {
+		return self::has_direct() || SSAI_GSC_Relay::configured();
 	}
 
 	public static function connected() {
@@ -166,10 +175,10 @@ class SSAI_GSC {
 		if ( 403 === $code ) {
 			$msg .= ' — مطمئن شوید ایمیل حساب سرویس (یا حساب گوگل شما) در Search Console به این ویژگی دسترسی دارد و «Google Search Console API» در پروژه Google Cloud فعال است.';
 		}
-		return new WP_Error( 'ssai_gsc_api', 'خطای گوگل (' . $code . '): ' . $msg );
+		return new WP_Error( 'ssai_gsc_api', 'خطای گوگل (' . $code . '): ' . $msg, array( 'status' => $code ) );
 	}
 
-	private static function api( $method, $url, $body = null ) {
+	private static function direct( $method, $url, $body = null ) {
 		$token = self::access_token();
 		if ( is_wp_error( $token ) ) {
 			return $token;
@@ -188,11 +197,57 @@ class SSAI_GSC {
 		return self::decode( wp_remote_request( $url, $args ) );
 	}
 
+	/** True when an error is about the query itself, so the relay would fail the same way. */
+	private static function query_error( $e ) {
+		$d = $e->get_error_data();
+		return 'ssai_gsc_api' === $e->get_error_code() && is_array( $d ) && isset( $d['status'] ) && in_array( (int) $d['status'], array( 400, 404 ), true );
+	}
+
+	/**
+	 * Runs one read-only operation: the direct connection first, the relay when there is none or it fails.
+	 *
+	 * @param string $op   sites | query | inspect.
+	 * @param array  $body Request body.
+	 * @return array|WP_Error
+	 */
+	private static function call( $op, $body = null ) {
+		$site = self::get( 'site' );
+		$err  = null;
+		// After a failed direct call, go straight to the relay for 30 minutes instead of waiting for timeouts each time.
+		$skip = SSAI_GSC_Relay::configured() && get_transient( 'ssai_gsc_direct_skip' );
+		if ( self::has_direct() && ! $skip ) {
+			if ( 'sites' === $op ) {
+				$r = self::direct( 'GET', self::API . '/sites' );
+			} elseif ( 'query' === $op ) {
+				$r = self::direct( 'POST', self::API . '/sites/' . rawurlencode( $site ) . '/searchAnalytics/query', $body );
+			} else {
+				$r = self::direct( 'POST', self::INSPECT, $body );
+			}
+			if ( ! is_wp_error( $r ) || ! self::query_error( $r ) ) {
+				SSAI_GSC_Relay::record( 'direct', $r );
+			}
+			if ( ! is_wp_error( $r ) || self::query_error( $r ) || ! SSAI_GSC_Relay::configured() ) {
+				return $r;
+			}
+			$err = $r;
+			set_transient( 'ssai_gsc_direct_skip', 1, 30 * MINUTE_IN_SECONDS );
+		}
+		if ( ! SSAI_GSC_Relay::configured() ) {
+			return new WP_Error( 'ssai_gsc_noauth', 'سرچ کنسول وصل نیست.' );
+		}
+		$r = SSAI_GSC_Relay::call( $op, 'sites' === $op ? '' : $site, null === $body ? array() : $body );
+		SSAI_GSC_Relay::record( 'relay', $r );
+		if ( is_wp_error( $r ) && $err ) {
+			return new WP_Error( 'ssai_gsc_both', $err->get_error_message() . ' — ' . $r->get_error_message() );
+		}
+		return $r;
+	}
+
 	/* ------------------------------------------------------------ API calls */
 
 	/** @return array|WP_Error list of { siteUrl, permissionLevel } */
 	public static function sites() {
-		$r = self::api( 'GET', self::API . '/sites' );
+		$r = self::call( 'sites' );
 		if ( is_wp_error( $r ) ) {
 			return $r;
 		}
@@ -221,7 +276,7 @@ class SSAI_GSC {
 		if ( '' === $site ) {
 			return new WP_Error( 'ssai_gsc_site', 'ویژگی (Property) سرچ کنسول انتخاب نشده است.' );
 		}
-		return self::api( 'POST', self::API . '/sites/' . rawurlencode( $site ) . '/searchAnalytics/query', $body );
+		return self::call( 'query', $body );
 	}
 
 	/** Site-wide search queries of the last 90 days (cached 12 hours), for content ideas. */
@@ -429,9 +484,8 @@ class SSAI_GSC {
 				return $c;
 			}
 		}
-		$r = self::api(
-			'POST',
-			self::INSPECT,
+		$r = self::call(
+			'inspect',
 			array(
 				'inspectionUrl' => $url,
 				'siteUrl'       => self::get( 'site' ),
@@ -576,7 +630,41 @@ class SSAI_GSC {
 		if ( isset( $_POST['site'] ) ) {
 			$o['site'] = sanitize_text_field( wp_unslash( $_POST['site'] ) );
 		}
+		if ( isset( $_POST['relay_url'] ) ) {
+			$ru = trim( esc_url_raw( wp_unslash( $_POST['relay_url'] ) ) );
+			if ( '' !== $ru && ! SSAI_GSC_Relay::valid_url( $ru ) ) {
+				self::back( 'آدرس سرور واسط باید کامل و با https:// باشد.', 'error' );
+			}
+			$o['relay_url'] = $ru;
+			$rk             = isset( $_POST['relay_key'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['relay_key'] ) ) ) : '';
+			if ( '' !== $rk ) {
+				if ( strlen( $rk ) < 32 ) {
+					self::back( 'کلید سرور واسط باید دست‌کم ۳۲ نویسه باشد.', 'error' );
+				}
+				$o['relay_key'] = $rk;
+			}
+			if ( '' === $ru ) {
+				$o['relay_key'] = '';
+			}
+		}
 		self::save( $o );
+
+		if ( ! empty( $_POST['relay_test'] ) ) {
+			$p = SSAI_GSC_Relay::call( 'ping' );
+			SSAI_GSC_Relay::record( 'relay', $p );
+			if ( is_wp_error( $p ) ) {
+				self::back( 'تنظیمات ذخیره شد، ولی آزمایش سرور واسط ناموفق بود: ' . $p->get_error_message(), 'error' );
+			}
+			$allowed = ! empty( $p['sites'] ) ? ' — ویژگی‌های مجاز: ' . implode( '، ', (array) $p['sites'] ) : '';
+			if ( '' === $o['site'] && ! self::has_direct() ) {
+				$sites = self::sites();
+				if ( ! is_wp_error( $sites ) ) {
+					$o['site'] = self::guess_site( $sites );
+					self::save( $o );
+				}
+			}
+			self::back( 'سرور واسط کار می‌کند (نسخه ' . ( isset( $p['version'] ) ? $p['version'] : '?' ) . '، حساب سرویس ' . ( isset( $p['account'] ) ? $p['account'] : '' ) . ')' . $allowed . ( '' === $o['site'] ? '. ویژگی سایت را انتخاب و ذخیره کنید.' : '.' ), '' === $o['site'] ? 'warning' : 'success' );
+		}
 
 		if ( 'oauth' === $mode && ! empty( $_POST['connect'] ) ) {
 			if ( '' === $o['client_id'] || '' === $o['client_secret'] ) {
@@ -675,7 +763,10 @@ class SSAI_GSC {
 		$o['refresh_token'] = '';
 		$o['site']          = '';
 		$o['email']         = '';
+		$o['relay_url']     = '';
+		$o['relay_key']     = '';
 		self::save( $o );
+		delete_option( SSAI_GSC_Relay::STATUS );
 		self::back( 'اتصال سرچ کنسول حذف شد.' );
 	}
 }

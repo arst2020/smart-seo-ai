@@ -1,0 +1,5 @@
+# Smart SEO AI relay: only index.php is public.
+Options -Indexes
+<FilesMatch "^(config\.php|config\.sample\.php|README\.md|.*\.json)$">
+	Require all denied
+</FilesMatch>

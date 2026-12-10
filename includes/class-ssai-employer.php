@@ -358,14 +358,21 @@ class SSAI_Employer {
 	public static function data( $key, $type ) {
 		$rg = self::range( $key, $type );
 		$d  = array( 'range' => $rg, 'gsc' => null, 'notes' => array() );
+		$live_err = null;
 		if ( SSAI_GSC::connected() ) {
 			$g = self::gsc( $rg );
 			if ( is_wp_error( $g ) ) {
-				$d['notes'][] = 'سرچ کنسول: ' . $g->get_error_message();
+				$live_err = $g;
 			} else {
 				$d['gsc'] = $g;
 			}
-		} else {
+		}
+		if ( $live_err && ! SSAI_GSC_Import::daily() && ! SSAI_GSC_Import::site() ) {
+			$d['notes'][] = 'سرچ کنسول: ' . $live_err->get_error_message();
+		} elseif ( ! $d['gsc'] ) {
+			if ( $live_err ) {
+				$d['notes'][] = 'سرچ کنسول در دسترس نبود (' . $live_err->get_error_message() . ')؛ عددهای گوگل از آخرین خروجی واردشده هستند.';
+			}
 			$off = self::gsc_offline( $rg );
 			if ( $off && ( $off['cur'] || $off['queries'] ) ) {
 				$d['gsc'] = $off;

@@ -15,8 +15,11 @@ define( 'SSAI_DIR', dirname( __DIR__ ) . '/' );
 class WP_Error {
 	public $code;
 	public $msg;
-	public function __construct( $code = '', $msg = '' ) { $this->code = $code; $this->msg = $msg; }
+	public $data;
+	public function __construct( $code = '', $msg = '', $data = '' ) { $this->code = $code; $this->msg = $msg; $this->data = $data; }
 	public function get_error_message() { return $this->msg; }
+	public function get_error_code() { return $this->code; }
+	public function get_error_data() { return $this->data; }
 }
 function is_wp_error( $x ) { return $x instanceof WP_Error; }
 function wp_parse_args( $a, $d ) { return array_merge( $d, (array) $a ); }
