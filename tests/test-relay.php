@@ -46,6 +46,17 @@ $GLOBALS['ssai_relay_http_mock'] = function ( $m, $url, $body, $h ) {
 	}
 	if ( false !== strpos( $url, 'searchAnalytics' ) ) {
 		$b = json_decode( $body, true );
+		if ( isset( $b['dimensions'][0] ) && 'date' === $b['dimensions'][0] ) {
+			$e = gmdate( 'Y-m-d', time() - 2 * 86400 );
+			$rows = array();
+			for ( $i = 0; $i < 56; $i++ ) {
+				$rows[] = array( 'keys' => array( gmdate( 'Y-m-d', strtotime( $e . ' -' . $i . ' days' ) ) ), 'clicks' => $i < 28 ? 30 : 20, 'impressions' => 1000, 'ctr' => 0.03, 'position' => 10 );
+			}
+			return array( 'status' => 200, 'body' => json_encode( array( 'rows' => $rows ) ), 'error' => '' );
+		}
+		if ( isset( $b['dimensions'][0] ) && 'page' === $b['dimensions'][0] ) {
+			return array( 'status' => 200, 'body' => '{"rows":[{"keys":["https://drmasoudiclinic.com/a/"],"clicks":12,"impressions":300,"ctr":0.04,"position":4.5}]}', 'error' => '' );
+		}
 		if ( isset( $b['rowLimit'] ) && 99999 === $b['rowLimit'] ) {
 			return array( 'status' => 400, 'body' => '{"error":{"message":"rowLimit too big"}}', 'error' => '' );
 		}
@@ -157,6 +168,12 @@ $GLOBALS['ssai_wp_http'] = function ( $m, $url, $args ) use ( $cfg ) {
 	}
 	return new WP_Error( 'http', 'cURL error 7: connection refused' );
 };
+
+// Dashboard: live numbers through the relay.
+require_once SSAI_DIR . 'includes/class-ssai-dashboard.php';
+$lv = SSAI_Dashboard::live( true );
+ok( is_array( $lv ) && 90 === count( $lv['dates'] ) && 840 === $lv['cur'][0] && 560 === $lv['prev'][0], 'dashboard: 90 days, last 28 vs previous 28' );
+ok( is_array( $lv ) && 1 === count( $lv['pages'] ) && 12 === $lv['pages']['https://drmasoudiclinic.com/a/']['clicks'] && $lv['live'], 'dashboard: pages of the last 28 days' );
 
 // Direct connection that fails (bad service-account key) -> relay used.
 $GLOBALS['ssai_test_options']['ssai_gsc']['sa_json'] = json_encode( array( 'client_email' => 'a@b.c', 'private_key' => 'broken' ) );
