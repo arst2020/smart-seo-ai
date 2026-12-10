@@ -5,7 +5,7 @@ Company: NFPSMART
 Requires at least: 6.0
 Requires PHP: 7.4
 License: GPLv2 or later
-Stable tag: 3.3.3
+Stable tag: 3.3.4
 
 بررسی سئوی محتوا با قوانین داخلی + هوش مصنوعی رایگان، و اعمال پیشنهادها فقط با تأیید مدیر.
 
@@ -93,6 +93,9 @@ Stable tag: 3.3.3
 - با Yoast و Rank Math سازگار است و در فیلدهای همان‌ها می‌نویسد.
 
 == Changelog ==
+= 3.3.4 — 2026-12-10 =
+* Fix: the employer report archive table listed the days of the imported Search Console archive (a variable name was reused) instead of saved reports, showing many “untitled / incomplete” rows when Search Console is not connected. No posts were affected.
+
 = 3.3.3 — 2026-12-10 =
 - مهم — گزارش کارفرما: آرشیو دیگر از get_posts استفاده نمی‌کند. روی سایت‌هایی که افزونه دیگری پرس‌وجوهای وردپرس را در پیشخوان تغییر می‌دهد، get_posts به‌جای گزارش‌های آرشیو، نوشته‌های دیگر را برمی‌گرداند (ردیف‌های «بدون عنوان»). حالا همه جست‌وجوها، به‌روزرسانی‌ها و حذف‌های آرشیو مستقیم از دیتابیس و فقط با نوع «گزارش کارفرما» انجام می‌شود و پیش از هر تغییر، نوع پست دوباره بررسی می‌شود. حذف افزونه (uninstall) هم همین‌طور.
 
