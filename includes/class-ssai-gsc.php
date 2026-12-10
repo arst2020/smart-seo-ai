@@ -663,7 +663,9 @@ class SSAI_GSC {
 					self::save( $o );
 				}
 			}
-			self::back( 'سرور واسط کار می‌کند (نسخه ' . ( isset( $p['version'] ) ? $p['version'] : '?' ) . '، حساب سرویس ' . ( isset( $p['account'] ) ? $p['account'] : '' ) . ')' . $allowed . ( '' === $o['site'] ? '. ویژگی سایت را انتخاب و ذخیره کنید.' : '.' ), '' === $o['site'] ? 'warning' : 'success' );
+			$skew = SSAI_GSC_Relay::offset();
+			$allowed .= abs( $skew ) > 60 ? sprintf( ' — ساعت این سرور %s ثانیه با سرور واسط فرق دارد؛ افزونه خودکار جبرانش می‌کند، ولی بهتر است ساعت سرور درست شود.', number_format_i18n( abs( $skew ) ) ) : '';
+			self::back( 'سرور واسط کار می‌کند (نسخه ' . ( isset( $p['version'] ) ? $p['version'] : '?' ) . '، دسترسی گوگل: ' . ( isset( $p['account'] ) ? $p['account'] : '' ) . ')' . $allowed . ( '' === $o['site'] ? '. ویژگی سایت را انتخاب و ذخیره کنید.' : '.' ), '' === $o['site'] ? 'warning' : 'success' );
 		}
 
 		if ( 'oauth' === $mode && ! empty( $_POST['connect'] ) ) {

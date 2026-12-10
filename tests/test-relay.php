@@ -126,6 +126,38 @@ $s = SSAI_GSC::sites();
 eq( count( $s ), 1, 'client: properties through relay' );
 eq( SSAI_GSC_Relay::source_label(), 'سرور واسط', 'client: source recorded' );
 
+// This server's clock is 20 minutes off -> first request refused, retried with the relay's time.
+$GLOBALS['ssai_wp_http'] = function ( $m, $url, $args ) use ( $cfg ) {
+	$GLOBALS['relay_hits'] = isset( $GLOBALS['relay_hits'] ) ? $GLOBALS['relay_hits'] + 1 : 1;
+	$r = ssai_relay_handle( $cfg, $args['body'], $args['headers']['X-SSAI-Time'], $args['headers']['X-SSAI-Signature'], time() + 1200 );
+	return array( 'response' => array( 'code' => $r[0] ), 'body' => json_encode( $r[1] ) );
+};
+$GLOBALS['relay_hits'] = 0;
+$r = SSAI_GSC::query( array( 'startDate' => '2026-11-03', 'endDate' => '2026-11-28' ) );
+ok( ! is_wp_error( $r ) && 2 === $GLOBALS['relay_hits'], 'client: clock difference corrected with one retry' );
+
+// A firewall removed the custom headers -> the query-string copy is used.
+$GLOBALS['ssai_wp_http'] = function ( $m, $url, $args ) use ( $cfg ) {
+	parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $q );
+	$r = ssai_relay_handle( $cfg, $args['body'], isset( $q['t'] ) ? $q['t'] : '', isset( $q['s'] ) ? $q['s'] : '' );
+	return array( 'response' => array( 'code' => $r[0] ), 'body' => json_encode( $r[1] ) );
+};
+$r = SSAI_GSC::query( array( 'startDate' => '2026-11-04', 'endDate' => '2026-11-28' ) );
+ok( ! is_wp_error( $r ), 'client: works when headers are stripped' );
+
+// Relay refuses a signature made with another key, even with a correct time.
+$raw = json_encode( array( 'op' => 'ping' ) );
+$r   = ssai_relay_handle( $cfg, $raw, (string) time(), hash_hmac( 'sha256', time() . "\n" . $raw, str_repeat( 'w', 40 ) ) );
+ok( 401 === $r[0] && 'bad_key' === $r[1]['code'] && ! isset( $r[1]['now'] ), 'relay: wrong key gives bad_key, no clock' );
+
+$GLOBALS['ssai_wp_http'] = function ( $m, $url, $args ) use ( $cfg ) {
+	if ( 0 === strpos( $url, 'https://relay.test/' ) ) {
+		$r = ssai_relay_handle( $cfg, $args['body'], $args['headers']['X-SSAI-Time'], $args['headers']['X-SSAI-Signature'] );
+		return array( 'response' => array( 'code' => $r[0] ), 'body' => json_encode( $r[1] ) );
+	}
+	return new WP_Error( 'http', 'cURL error 7: connection refused' );
+};
+
 // Direct connection that fails (bad service-account key) -> relay used.
 $GLOBALS['ssai_test_options']['ssai_gsc']['sa_json'] = json_encode( array( 'client_email' => 'a@b.c', 'private_key' => 'broken' ) );
 unset( $GLOBALS['ssai_test_options'][ SSAI_GSC_Relay::STATUS ] );

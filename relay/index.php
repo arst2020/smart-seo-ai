@@ -12,7 +12,7 @@
  * @package SmartSEOAI\Relay
  */
 
-define( 'SSAI_RELAY_VERSION', '1.1.0' );
+define( 'SSAI_RELAY_VERSION', '1.1.1' );
 define( 'SSAI_RELAY_SCOPE', 'https://www.googleapis.com/auth/webmasters.readonly' );
 define( 'SSAI_RELAY_TOKEN', 'https://oauth2.googleapis.com/token' );
 define( 'SSAI_RELAY_API', 'https://www.googleapis.com/webmasters/v3' );
@@ -61,7 +61,12 @@ function ssai_relay_main() {
 		return;
 	}
 	$raw = (string) file_get_contents( 'php://input', false, null, 0, 65536 );
-	$res = ssai_relay_handle( $cfg, $raw, ssai_relay_header( 'X-SSAI-Time' ), ssai_relay_header( 'X-SSAI-Signature' ) );
+	// Time and signature come in headers; the query string copy is used when a firewall removes custom headers.
+	$time = ssai_relay_header( 'X-SSAI-Time' );
+	$sig  = ssai_relay_header( 'X-SSAI-Signature' );
+	$time = '' !== $time ? $time : ( isset( $_GET['t'] ) ? (string) $_GET['t'] : '' );
+	$sig  = '' !== $sig ? $sig : ( isset( $_GET['s'] ) ? (string) $_GET['s'] : '' );
+	$res  = ssai_relay_handle( $cfg, $raw, $time, $sig );
 	ssai_relay_out( $res[0], $res[1] );
 }
 
@@ -303,8 +308,12 @@ function ssai_relay_oauth_callback( $cfg, $state, $code, $error, $cookie ) {
  */
 function ssai_relay_handle( $cfg, $raw, $time, $sig, $now = null ) {
 	$now = null === $now ? time() : $now;
-	if ( ! ctype_digit( $time ) || abs( $now - (int) $time ) > SSAI_RELAY_SKEW ) {
-		return array( 401, array( 'ok' => false, 'error' => 'request time is missing or too far from the relay clock' ) );
+	// The relay's own time is returned so the plugin can correct for a server clock that is off.
+	if ( ! ctype_digit( $time ) ) {
+		return array( 401, array( 'ok' => false, 'error' => 'request time is missing (were the X-SSAI headers removed on the way?)', 'code' => 'no_time', 'now' => $now ) );
+	}
+	if ( abs( $now - (int) $time ) > SSAI_RELAY_SKEW ) {
+		return array( 401, array( 'ok' => false, 'error' => 'the two servers\' clocks differ by ' . abs( $now - (int) $time ) . ' seconds', 'code' => 'skew', 'now' => $now ) );
 	}
 	$client = null;
 	foreach ( $cfg['clients'] as $c ) {
@@ -314,7 +323,7 @@ function ssai_relay_handle( $cfg, $raw, $time, $sig, $now = null ) {
 		}
 	}
 	if ( ! $client ) {
-		return array( 401, array( 'ok' => false, 'error' => 'bad signature (relay key does not match)' ) );
+		return array( 401, array( 'ok' => false, 'error' => 'bad signature (relay key does not match)', 'code' => 'bad_key' ) );
 	}
 	$req = json_decode( $raw, true );
 	if ( ! is_array( $req ) || empty( $req['op'] ) ) {

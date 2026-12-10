@@ -63,15 +63,38 @@ class SSAI_GSC_Relay {
 				'body' => (object) $body,
 			)
 		);
-		$res = wp_remote_post(
-			$url,
-			array(
-				'timeout' => 60,
-				'headers' => self::sign( $raw, (string) SSAI_GSC::get( 'relay_key' ) ),
-				'body'    => $raw,
+		$r = self::send( $url, $raw, time() + self::offset() );
+		// A clock difference between the two servers: use the relay's clock and try once more.
+		if ( is_wp_error( $r ) ) {
+			$d = $r->get_error_data();
+			if ( is_array( $d ) && ! empty( $d['relay_now'] ) && in_array( $d['relay_code'], array( 'skew', 'no_time' ), true ) ) {
+				$off = (int) $d['relay_now'] - time();
+				set_transient( 'ssai_relay_offset', $off, DAY_IN_SECONDS );
+				$r = self::send( $url, $raw, time() + $off );
+			}
+		}
+		return $r;
+	}
+
+	/** Seconds to add to this server's clock to match the relay's (0 when they agree). */
+	public static function offset() {
+		return (int) get_transient( 'ssai_relay_offset' );
+	}
+
+	private static function send( $url, $raw, $time ) {
+		$h = self::sign( $raw, (string) SSAI_GSC::get( 'relay_key' ), $time );
+		// The same values also go in the query string, for hosts whose firewall removes custom headers.
+		$u = $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . 't=' . rawurlencode( $h['X-SSAI-Time'] ) . '&s=' . rawurlencode( $h['X-SSAI-Signature'] );
+		return self::decode(
+			wp_remote_post(
+				$u,
+				array(
+					'timeout' => 60,
+					'headers' => $h,
+					'body'    => $raw,
+				)
 			)
 		);
-		return self::decode( $res );
 	}
 
 	public static function decode( $res ) {
@@ -84,11 +107,24 @@ class SSAI_GSC_Relay {
 			return new WP_Error( 'ssai_relay_bad', 'سرور واسط پاسخ معتبری نداد (کد ' . $code . '). آدرس را بررسی کنید؛ باید آدرس پوشه‌ای باشد که index.php واسط در آن است.' );
 		}
 		if ( empty( $data['ok'] ) ) {
-			$msg = isset( $data['error'] ) ? (string) $data['error'] : 'خطای ناشناخته';
-			if ( 401 === $code ) {
+			$msg  = isset( $data['error'] ) ? (string) $data['error'] : 'خطای ناشناخته';
+			$rc   = isset( $data['code'] ) ? (string) $data['code'] : '';
+			if ( 'bad_key' === $rc ) {
+				$msg .= ' — کلید افزونه با کلید config.php واسط یکی نیست.';
+			} elseif ( 'skew' === $rc ) {
+				$msg .= ' — ساعت یکی از دو سرور درست نیست.';
+			} elseif ( 401 === $code && '' === $rc ) {
 				$msg .= ' — کلید افزونه با کلید config.php واسط یکی نیست، یا ساعت یکی از دو سرور تنظیم نیست.';
 			}
-			return new WP_Error( 'ssai_relay_api', 'سرور واسط: ' . $msg, array( 'status' => isset( $data['status'] ) ? (int) $data['status'] : $code ) );
+			return new WP_Error(
+				'ssai_relay_api',
+				'سرور واسط: ' . $msg,
+				array(
+					'status'     => isset( $data['status'] ) ? (int) $data['status'] : $code,
+					'relay_code' => $rc,
+					'relay_now'  => isset( $data['now'] ) ? (int) $data['now'] : 0,
+				)
+			);
 		}
 		return isset( $data['data'] ) && is_array( $data['data'] ) ? $data['data'] : array();
 	}
