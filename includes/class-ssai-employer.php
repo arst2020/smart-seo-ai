@@ -1019,25 +1019,40 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 
 	/** Keep the newest archived report of each period; remove duplicates and broken entries. */
 	public static function cleanup() {
-		$seen = array();
-		$del  = 0;
-		foreach ( get_posts( array( 'post_type' => self::CPT, 'post_status' => 'any', 'numberposts' => -1, 'orderby' => 'date', 'order' => 'DESC', 'fields' => 'ids' ) ) as $id ) {
+		global $wpdb;
+		$seen  = array();
+		$found = 0;
+		$del   = 0;
+		$fail  = 0;
+		// Straight from the database, every status: nothing can hide a row from the clean-up.
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s ORDER BY ID DESC", self::CPT ) ); // phpcs:ignore WordPress.DB
+		foreach ( (array) $ids as $id ) {
+			$id = (int) $id;
+			$found++;
 			$p    = (string) get_post_meta( $id, '_ssai_period', true );
 			$html = (string) get_post_meta( $id, '_ssai_html', true );
-			if ( '' === $p || '' === $html || isset( $seen[ $p ] ) ) {
-				wp_delete_post( $id, true );
-				$del++;
+			$tok  = (string) get_post_meta( $id, '_ssai_token', true );
+			if ( '' === $p || '' === $html || '' === $tok || isset( $seen[ $p ] ) ) {
+				if ( wp_delete_post( $id, true ) ) {
+					$del++;
+				} else {
+					// Another plugin blocked the delete (pre_delete_post): remove the row and its meta directly.
+					$wpdb->delete( $wpdb->postmeta, array( 'post_id' => $id ) ); // phpcs:ignore WordPress.DB
+					$ok = $wpdb->delete( $wpdb->posts, array( 'ID' => $id ) ); // phpcs:ignore WordPress.DB
+					clean_post_cache( $id );
+					$ok ? $del++ : $fail++;
+				}
 			} else {
 				$seen[ $p ] = true;
 			}
 		}
-		return $del;
+		return array( 'found' => $found, 'deleted' => $del, 'failed' => $fail );
 	}
 
 	public static function cleanup_request() {
 		self::check( 'ssai_emp_cleanup' );
 		$n = self::cleanup();
-		self::back( array( 'msg' => rawurlencode( sprintf( '%s گزارش تکراری یا خراب حذف شد؛ از هر دوره فقط جدیدترین ماند.', number_format_i18n( $n ) ) ) ) );
+		self::back( array( 'msg' => rawurlencode( sprintf( 'در آرشیو %s ردیف بود؛ %s ردیف تکراری یا ناقص حذف شد%s. از هر دوره فقط جدیدترین ماند.', number_format_i18n( $n['found'] ), number_format_i18n( $n['deleted'] ), $n['failed'] ? '، ' . number_format_i18n( $n['failed'] ) . ' ردیف حذف نشد' : '' ) ) ) );
 	}
 
 	/** Archived report by its private link (no login needed). */
@@ -1157,6 +1172,26 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 					</tbody></table>
 				<?php endif; ?>
 			</section>
+
+			<?php
+			global $wpdb;
+			$diag_counts = $wpdb->get_results( $wpdb->prepare( "SELECT post_status, COUNT(*) AS n, MIN(post_date_gmt) AS first, MAX(post_date_gmt) AS last FROM {$wpdb->posts} WHERE post_type = %s GROUP BY post_status", self::CPT ) ); // phpcs:ignore WordPress.DB
+			$diag_rows   = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_status, post_date_gmt, post_modified_gmt, CHAR_LENGTH(post_title) AS tl, post_author, post_parent FROM {$wpdb->posts} WHERE post_type = %s ORDER BY ID DESC LIMIT 5", self::CPT ) ); // phpcs:ignore WordPress.DB
+			?>
+			<details class="ssai-card">
+				<summary>اطلاعات عیب‌یابی آرشیو</summary>
+				<p class="description">برای بررسی مشکل ردیف‌های ناقص؛ از این بخش عکس بگیرید و بفرستید.</p>
+				<pre dir="ltr" style="white-space:pre-wrap;font-size:12px"><?php
+				echo esc_html( 'version ' . SSAI_VERSION . ' | now(UTC) ' . gmdate( 'Y-m-d H:i:s' ) . ' | lock ' . ( get_transient( 'ssai_emp_lock' ) ? 'on' : 'off' ) . ' | auto ' . (int) $s['auto'] . ' | next cron ' . ( wp_next_scheduled( self::CRON ) ? gmdate( 'Y-m-d H:i', wp_next_scheduled( self::CRON ) ) : '-' ) . ' | object cache ' . ( wp_using_ext_object_cache() ? 'external' : 'none' ) . "\n" );
+				foreach ( (array) $diag_counts as $c ) {
+					echo esc_html( sprintf( "status=%s count=%d first=%s last=%s\n", $c->post_status, $c->n, $c->first, $c->last ) );
+				}
+				foreach ( (array) $diag_rows as $r ) {
+					$mk = $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM {$wpdb->postmeta} WHERE post_id = %d", $r->ID ) ); // phpcs:ignore WordPress.DB
+					echo esc_html( sprintf( "#%d %s date=%s mod=%s title_len=%d author=%d parent=%d meta=[%s]\n", $r->ID, $r->post_status, $r->post_date_gmt, $r->post_modified_gmt, $r->tl, $r->post_author, $r->post_parent, implode( ',', $mk ) ) );
+				}
+				?></pre>
+			</details>
 
 			<details class="ssai-card" <?php echo '' === $s['emails'] && ! $s['keywords'] ? 'open' : ''; ?>>
 				<summary><strong>تنظیمات گزارش کارفرما</strong></summary>
