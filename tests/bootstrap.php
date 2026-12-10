@@ -39,6 +39,7 @@ function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function wp_json_encode( $d, $f = 0 ) { return json_encode( $d, $f ); }
 function __( $s ) { return $s; }
+function wp_list_pluck( $l, $f ) { return array_map( function ( $o ) use ( $f ) { return is_array( $o ) ? $o[ $f ] : $o->$f; }, (array) $l ); }
 $GLOBALS['ssai_test_options'] = array();
 function get_option( $k, $d = false ) { return isset( $GLOBALS['ssai_test_options'][ $k ] ) ? $GLOBALS['ssai_test_options'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['ssai_test_options'][ $k ] = $v; return true; }

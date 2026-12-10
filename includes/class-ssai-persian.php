@@ -228,6 +228,25 @@ class SSAI_Persian {
 		return array( $jy, $jm, $jd );
 	}
 
+	/** Jalali date → Unix time (00:00 UTC of that Gregorian day). */
+	public static function to_gregorian_ts( $jy, $jm, $jd ) {
+		$nowruz = gmmktime( 0, 0, 0, 3, 21, $jy + 621 );
+		foreach ( array( 19, 20, 21, 22 ) as $d ) {
+			$t = gmmktime( 0, 0, 0, 3, $d, $jy + 621 );
+			if ( array( (int) $jy, 1, 1 ) === self::to_jalali( $jy + 621, 3, $d ) ) {
+				$nowruz = $t;
+				break;
+			}
+		}
+		$offset = $jm <= 6 ? ( $jm - 1 ) * 31 + $jd - 1 : 186 + ( $jm - 7 ) * 30 + $jd - 1;
+		return $nowruz + $offset * DAY_IN_SECONDS;
+	}
+
+	public static function month_name( $m ) {
+		$n = array( 1 => 'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند' );
+		return isset( $n[ (int) $m ] ) ? $n[ (int) $m ] : '';
+	}
+
 	public static function digits( $s ) {
 		return strtr( (string) $s, array( '0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹' ) );
 	}

@@ -27,3 +27,11 @@ $long = str_repeat( 'پیاده‌سازی سامانه‌های اطلاعات�
 $r2 = SSAI_Persian::readability( str_repeat( $long . ' ', 4 ) );
 ok( $r2 && $r2['score'] < $r['score'], 'long sentences read harder' );
 eq( SSAI_Persian::date( 'Y/m/d', gmmktime( 12, 0, 0, 12, 6, 2026 ) ), '۱۴۰۵/۰۹/۱۵', 'Jalali date format (Persian digits for fa locale)' );
+eq( gmdate( 'Y-m-d', SSAI_Persian::to_gregorian_ts( 1405, 9, 1 ) ), '2026-11-22', 'Jalali 1405/09/01 = 2026-11-22' );
+eq( gmdate( 'Y-m-d', SSAI_Persian::to_gregorian_ts( 1405, 1, 1 ) ), '2026-03-21', 'Nowruz 1405 back to Gregorian' );
+eq( gmdate( 'Y-m-d', SSAI_Persian::to_gregorian_ts( 1403, 12, 30 ) ), '2025-03-20', 'leap day 1403/12/30' );
+for ( $t = gmmktime( 0, 0, 0, 1, 1, 2024 ), $bad = 0; $t < gmmktime( 0, 0, 0, 1, 1, 2028 ); $t += 86400 ) {
+	$j = SSAI_Persian::to_jalali( (int) gmdate( 'Y', $t ), (int) gmdate( 'n', $t ), (int) gmdate( 'j', $t ) );
+	$bad += SSAI_Persian::to_gregorian_ts( $j[0], $j[1], $j[2] ) === $t ? 0 : 1;
+}
+eq( $bad, 0, 'round trip for every day 2024-2027' );

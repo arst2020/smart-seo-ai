@@ -28,7 +28,6 @@ if ( ! function_exists( 'get_post_types' ) ) {
 	function get_nav_menu_locations() { return array( 'primary' => 7 ); }
 	function wp_get_nav_menu_items( $m ) { $i = new stdClass(); $i->ID = 1; $i->url = home_url( '/about/' ); $i->menu_item_parent = 0; return array( $i ); }
 	function wp_get_nav_menus() { return array(); }
-	function wp_list_pluck( $l, $f ) { return array(); }
 }
 $k = function ( $p ) { return SSAI_GSC_Import::url_key( home_url( $p ) ); };
 $it = function ( $t, $p, $type, $out = array() ) use ( $k ) {

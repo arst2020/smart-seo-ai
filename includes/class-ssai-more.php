@@ -271,8 +271,7 @@ class SSAI_More {
 		echo '<tr><th>نام شرکت / آژانس</th><td><input type="text" name="s[agency]" class="regular-text" value="' . esc_attr( $w['agency'] ) . '"> <input type="url" name="s[agency_url]" class="regular-text" dir="ltr" value="' . esc_attr( $w['agency_url'] ) . '" placeholder="https://"><p class="description">در سربرگ گزارش مشتری نمایش داده می‌شود.</p></td></tr>';
 		echo '<tr><th>لوگو</th><td><input type="url" name="s[logo]" class="large-text" dir="ltr" value="' . esc_attr( $w['logo'] ) . '" placeholder="https://…/logo.png"><p class="description">آدرس تصویر از کتابخانه رسانه.</p></td></tr>';
 		echo '<tr><th>رنگ اصلی گزارش</th><td><input type="color" name="s[color]" value="' . esc_attr( $w['color'] ) . '"></td></tr>';
-		$url = wp_nonce_url( admin_url( 'admin-post.php?action=ssai_client_report' ), 'ssai_client_report' );
-		echo '<tr><th>گزارش مشتری</th><td><a class="button button-primary" target="_blank" href="' . esc_url( $url ) . '">باز کردن گزارش مشتری (۲۸ روز)</a><p class="description">گزارش یک‌صفحه‌ای با برند بالا؛ در مرورگر با «چاپ › ذخیره به‌صورت PDF» فایل PDF بگیرید. اول تنظیمات را ذخیره کنید.</p></td></tr>';
+		echo '<tr><th>گزارش کارفرما</th><td><a class="button button-primary" href="' . esc_url( admin_url( 'admin.php?page=smart-seo-ai-employer' ) ) . '">رفتن به «گزارش کارفرما»</a><p class="description">برند، لوگو و رنگ این صفحه در گزارش کارفرما استفاده می‌شود. اول تنظیمات را ذخیره کنید.</p></td></tr>';
 	}
 
 	/* ------------------------------------------------------------ Client report */
