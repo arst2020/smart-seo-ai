@@ -683,6 +683,9 @@ class SSAI_Report {
 					</ol>
 					<p><input type="file" name="sa_file" accept=".json,application/json"></p>
 					<p><textarea name="sa_json" rows="4" class="large-text code" dir="ltr" placeholder="<?php echo $o['sa_json'] ? esc_attr( 'کلید ذخیره شده است – برای تغییر، فایل یا متن جدید وارد کنید' ) : esc_attr( 'یا محتوای فایل JSON را این‌جا بچسبانید' ); ?>"></textarea></p>
+					<?php if ( $o['sa_json'] ) : ?>
+						<p><button class="button button-link-delete" name="remove_sa" value="1" onclick="return confirm('کلید حساب سرویس حذف شود؟ اتصال مستقیم خاموش می‌شود<?php echo SSAI_GSC_Relay::configured() ? ' و داده از سرور واسط می‌آید' : ''; ?>.');">حذف کلید حساب سرویس</button> <span class="description"><?php echo esc_html( $o['email'] ); ?></span></p>
+					<?php endif; ?>
 				</div>
 
 				<div class="ssai-gsc-mode" data-mode="oauth">

@@ -191,6 +191,32 @@ eq( $st['range'], 'old export', 'live: stored export still readable' );
 ok( 56 <= count( SSAI_GSC_Import::daily() ), 'live: Google days copied into the daily archive' );
 unset( $GLOBALS['ssai_test_options']['ssai_gsc_import_site'], $GLOBALS['ssai_test_options']['ssai_gsc_period'] );
 
+// Direct service account that works but sees no property -> the relay's list is used.
+$GLOBALS['ssai_test_options']['ssai_gsc']['sa_json'] = json_encode( array( 'client_email' => 'sa@x.iam.gserviceaccount.com', 'private_key' => $pem ) );
+$GLOBALS['ssai_wp_http'] = function ( $m, $url, $args ) use ( $cfg ) {
+	if ( 0 === strpos( $url, 'https://relay.test/' ) ) {
+		$r = ssai_relay_handle( $cfg, $args['body'], $args['headers']['X-SSAI-Time'], $args['headers']['X-SSAI-Signature'] );
+		return array( 'response' => array( 'code' => $r[0] ), 'body' => json_encode( $r[1] ) );
+	}
+	if ( false !== strpos( $url, 'oauth2.googleapis.com/token' ) ) {
+		return array( 'response' => array( 'code' => 200 ), 'body' => '{"access_token":"d1","expires_in":3600}' );
+	}
+	if ( '/sites' === substr( $url, -6 ) ) {
+		return array( 'response' => array( 'code' => 200 ), 'body' => '{}' );
+	}
+	return new WP_Error( 'http', 'unexpected ' . $url );
+};
+$s = SSAI_GSC::sites();
+ok( ! is_wp_error( $s ) && 1 === count( $s ) && 'sc-domain:example.ir' === $s[0]['siteUrl'], 'client: empty direct property list -> relay list' );
+$GLOBALS['ssai_test_options']['ssai_gsc']['sa_json'] = '';
+$GLOBALS['ssai_wp_http'] = function ( $m, $url, $args ) use ( $cfg ) {
+	if ( 0 === strpos( $url, 'https://relay.test/' ) ) {
+		$r = ssai_relay_handle( $cfg, $args['body'], $args['headers']['X-SSAI-Time'], $args['headers']['X-SSAI-Signature'] );
+		return array( 'response' => array( 'code' => $r[0] ), 'body' => json_encode( $r[1] ) );
+	}
+	return new WP_Error( 'http', 'cURL error 7: connection refused' );
+};
+
 // Direct connection that fails (bad service-account key) -> relay used.
 $GLOBALS['ssai_test_options']['ssai_gsc']['sa_json'] = json_encode( array( 'client_email' => 'a@b.c', 'private_key' => 'broken' ) );
 unset( $GLOBALS['ssai_test_options'][ SSAI_GSC_Relay::STATUS ] );

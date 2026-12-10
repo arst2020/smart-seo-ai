@@ -239,8 +239,16 @@ class SSAI_GSC {
 			if ( ! is_wp_error( $r ) || ! self::query_error( $r ) ) {
 				SSAI_GSC_Relay::record( 'direct', $r );
 			}
-			if ( ! is_wp_error( $r ) || self::query_error( $r ) || ! SSAI_GSC_Relay::configured() ) {
+			// A direct account that sees no property at all (e.g. a service account never added in Search Console)
+			// is no use: ask the relay, which may sign in with an account that does have access.
+			$empty = 'sites' === $op && ! is_wp_error( $r ) && empty( $r['siteEntry'] );
+			if ( ( ! is_wp_error( $r ) && ! $empty ) || ( is_wp_error( $r ) && self::query_error( $r ) ) || ! SSAI_GSC_Relay::configured() ) {
 				return $r;
+			}
+			if ( $empty ) {
+				$rr = SSAI_GSC_Relay::call( 'sites' );
+				SSAI_GSC_Relay::record( 'relay', $rr );
+				return is_wp_error( $rr ) ? $r : $rr;
 			}
 			$err = $r;
 			set_transient( 'ssai_gsc_direct_skip', 1, 30 * MINUTE_IN_SECONDS );
@@ -616,6 +624,13 @@ class SSAI_GSC {
 		}
 		$o['mode'] = $mode;
 
+		if ( 'service' === $mode && ! empty( $_POST['remove_sa'] ) ) {
+			$o['sa_json'] = '';
+			$o['email']   = '';
+			self::save( $o );
+			delete_transient( 'ssai_gsc_token' );
+			self::back( 'کلید حساب سرویس حذف شد؛ اتصال مستقیم خاموش است' . ( SSAI_GSC_Relay::configured() ? ' و همه داده از سرور واسط می‌آید.' : '.' ) );
+		}
 		if ( 'service' === $mode ) {
 			$json = isset( $_POST['sa_json'] ) ? trim( wp_unslash( $_POST['sa_json'] ) ) : ''; // Validated below.
 			if ( ! empty( $_FILES['sa_file']['tmp_name'] ) && is_uploaded_file( $_FILES['sa_file']['tmp_name'] ) ) {
