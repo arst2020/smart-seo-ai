@@ -19,8 +19,12 @@ wp_clear_scheduled_hook( 'ssai_fetch_google_updates' );
 wp_clear_scheduled_hook( 'ssai_indexnow_send' );
 wp_clear_scheduled_hook( 'ssai_weekly_report' );
 wp_clear_scheduled_hook( 'ssai_employer_daily' );
-foreach ( get_posts( array( 'post_type' => 'ssai_emp_report', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) as $ssai_r ) {
-	wp_delete_post( $ssai_r, true );
+global $wpdb;
+// Direct query with the post type: get_posts() may be altered by other plugins.
+foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s", 'ssai_emp_report' ) ) as $ssai_r ) { // phpcs:ignore WordPress.DB
+	if ( 'ssai_emp_report' === get_post_type( (int) $ssai_r ) ) {
+		wp_delete_post( (int) $ssai_r, true );
+	}
 }
 foreach ( array( 'ssai_observatory', 'ssai_indexnow_log', 'ssai_indexnow_queue', 'ssai_gsc_import_site', 'ssai_authority', 'ssai_backlinks', 'ssai_backlink_opr', 'ssai_site_audit', 'ssai_aeo_audit', 'ssai_llms_txt', 'ssai_redirect_map', 'ssai_migrate_report', 'ssai_migrate_compare', 'ssai_sitemap_ver', 'ssai_flush_rules', 'ssai_ahrefs', 'ssai_schema_diag', 'ssai_site_map', 'ssai_crypt_ver', 'ssai_weekly', 'ssai_weekly_last', 'ssai_bing', 'ssai_woo', 'ssai_persian', 'ssai_impact_summary', 'ssai_ai_usage', 'ssai_prompts', 'ssai_whitelabel', 'ssai_topics', 'ssai_insight', 'ssai_employer', 'ssai_employer_draft' ) as $opt ) {
 	delete_option( $opt );

@@ -811,10 +811,33 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 		return $r;
 	}
 
+	/*
+	 * Archive lookups go straight to the database and always check the post type. WP_Query / get_posts
+	 * can be changed by other plugins (pre_get_posts) and then return unrelated posts — those must never
+	 * be renamed or deleted here.
+	 */
+
+	/** Newest archive ids. */
+	public static function archive_ids( $limit = 30 ) {
+		global $wpdb;
+		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s ORDER BY post_date_gmt DESC, ID DESC LIMIT %d", self::CPT, $limit ) ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/** Newest archive id with a meta value, or 0. */
+	public static function find_by_meta( $meta_key, $value ) {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID WHERE p.post_type = %s AND m.meta_key = %s AND m.meta_value = %s ORDER BY p.ID DESC LIMIT 1", self::CPT, $meta_key, $value ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/** True only for a real archive entry. */
+	public static function is_archive( $id ) {
+		$p = get_post( (int) $id );
+		return $p && self::CPT === $p->post_type;
+	}
+
 	/** The archived report of a period, if any (newest). */
 	public static function archived( $key, $type ) {
-		$ids = get_posts( array( 'post_type' => self::CPT, 'post_status' => 'private', 'meta_key' => '_ssai_period', 'meta_value' => $type . ':' . $key, 'fields' => 'ids', 'numberposts' => 1, 'orderby' => 'date', 'order' => 'DESC' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
-		return $ids ? (int) $ids[0] : 0;
+		return self::find_by_meta( '_ssai_period', $type . ':' . $key );
 	}
 
 	private static function build_archive( $key, $type, $send ) {
@@ -831,7 +854,7 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 		$title = ( 'quarter' === $type ? 'گزارش فصلی ' : 'گزارش ' ) . $d['range']['label'];
 		// One archive entry per period: finalizing again updates it and keeps the link the employer already has.
 		$id = self::archived( $key, $type );
-		if ( $id ) {
+		if ( $id && self::is_archive( $id ) ) {
 			wp_update_post( array( 'ID' => $id, 'post_title' => $title ) );
 		} else {
 			$id = wp_insert_post(
@@ -910,8 +933,7 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 			return; // Quarterly reports after months 3, 6, 9, 12.
 		}
 		$key  = sprintf( '%04d-%02d', $y, $m );
-		$done = get_posts( array( 'post_type' => self::CPT, 'post_status' => 'private', 'meta_key' => '_ssai_auto', 'meta_value' => $type . ':' . $key, 'fields' => 'ids', 'numberposts' => 1 ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
-		if ( $done ) {
+		if ( self::find_by_meta( '_ssai_auto', $type . ':' . $key ) ) {
 			return;
 		}
 		if ( self::archived( $key, $type ) && get_post_meta( self::archived( $key, $type ), '_ssai_auto', true ) ) {
@@ -1086,7 +1108,7 @@ footer { margin-top: 30px; font-size: 12px; color: #8c8f94; text-align: center; 
 		$months = self::months( 13 );
 		$msg    = isset( $_GET['msg'] ) ? sanitize_text_field( wp_unslash( $_GET['msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 		$post   = admin_url( 'admin-post.php' );
-		$arch   = get_posts( array( 'post_type' => self::CPT, 'post_status' => 'private', 'numberposts' => 30, 'orderby' => 'date', 'order' => 'DESC' ) );
+		$arch   = array_values( array_filter( array_map( 'get_post', self::archive_ids( 30 ) ) ) );
 		?>
 		<div class="wrap ssai ssai-report" dir="rtl">
 			<h1>گزارش کارفرما</h1>
