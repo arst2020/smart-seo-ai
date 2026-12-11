@@ -84,6 +84,7 @@ class SSAI_Admin {
 				'canApply'  => $post_id ? SSAI_Applier::can( $post_id ) : current_user_can( SSAI_Settings::get( 'apply_cap' ) ),
 				'lastAi'    => is_array( $last_ai ) ? $last_ai : null,
 				'fields'    => SSAI_Applier::fields(),
+				'autoRedirect' => class_exists( 'SSAI_SEO' ) && SSAI_SEO::on( 'auto_redirect' ),
 				'elementor' => (bool) $elementor,
 				'isBuilt'   => $post_id ? ( SSAI_Elementor::is_built( $post_id ) || SSAI_Avada::is_built( $post_id ) ) : false,
 				'builder'   => $post_id ? ( SSAI_Elementor::is_built( $post_id ) ? 'المنتور' : ( SSAI_Avada::is_built( $post_id ) ? 'آوادا' : '' ) ) : '',
@@ -756,6 +757,9 @@ class SSAI_Admin {
 
 	public static function ajax_rules() {
 		$post_id = self::post_from_request();
+		if ( ! empty( $_POST['fresh'] ) ) { // "Check again": read the published page anew.
+			delete_transient( 'ssai_live_' . $post_id );
+		}
 		$r       = SSAI_Analyzer::rules( $post_id, true );
 		$d       = $r['data'];
 		wp_send_json_success(

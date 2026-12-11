@@ -508,20 +508,110 @@
 		return wrapEl;
 	}
 
+	// Several fields at once, one confirmation, then one reload.
+	function applyMany(changes, btn, note) {
+		var labels = changes.map(function (c) { return '«' + ((S.fields && S.fields[c.field]) || c.field) + '»'; }).join('، ');
+		var saveHint = S.elementor
+			? 'اگر در المنتور تغییر ذخیره‌نشده دارید، اول دکمه «به‌روزرسانی/انتشار» المنتور را بزنید.'
+			: 'اگر تغییر ذخیره‌نشده‌ای در ویرایشگر دارید، اول آن را ذخیره کنید.';
+		if (!window.confirm(labels + ' این صفحه تغییر کند؟' + (note ? '\n\n' + note : '') + '\n\nپس از اعمال، ویرایشگر دوباره بارگذاری می‌شود. ' + saveHint + '\nاز بخش «تاریخچه» می‌توانید هر تغییر را برگردانید.')) return;
+		busy(btn, true, 'در حال ذخیره…');
+		var done = [];
+		changes.reduce(function (p, c) {
+			return p.then(function () {
+				return request('apply', { post_id: S.postId, field: c.field, value: c.value }).then(function (d) { done.push(d.message); });
+			});
+		}, Promise.resolve()).then(function () {
+			msg(done.join(' ') + ' بارگذاری مجدد…', 'ok');
+			reloadEditor();
+		}).catch(function (e) {
+			busy(btn, false);
+			showInlineError(btn, 'ذخیره نشد: ' + e.message + (done.length ? ' (قبل از خطا ذخیره شد: ' + done.join(' ') + ')' : ''));
+			if (done.length) reloadEditor();
+		});
+	}
+
+	function normFa(t) {
+		return String(t || '').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/‌/g, ' ').replace(/\s+/g, ' ').trim();
+	}
+
 	function renderSnippet(cur) {
-		var t = cur.seo_title || cur.title || '';
-		var d = cur.meta_description || '';
-		var tc = t.length, dc = d.length;
-		return el('div', { class: 'ssai-snippet' }, [
-			el('div', { class: 'ssai-snippet-head' }, [
-				el('span', { class: 'description', text: 'پیش‌نمایش در گوگل' }),
-				el('span', { class: 'ssai-count ' + (tc >= 30 && tc <= 60 ? 'ssai-ok' : 'ssai-err'), text: 'عنوان ' + tc + '/60' }),
-				el('span', { class: 'ssai-count ' + (dc >= 120 && dc <= 160 ? 'ssai-ok' : 'ssai-err'), text: 'توضیحات ' + dc + '/160' })
-			]),
-			el('div', { class: 'ssai-snippet-url', dir: 'ltr', text: decodeURI(cur.url || '') }),
-			el('div', { class: 'ssai-snippet-title', text: t.length > 65 ? t.slice(0, 62) + '…' : t }),
-			el('div', { class: 'ssai-snippet-desc', text: d ? (d.length > 165 ? d.slice(0, 160) + '…' : d) : '(توضیحات متا ندارد – گوگل بخشی از متن صفحه را نشان می‌دهد)' })
-		]);
+		var t0 = cur.seo_title || cur.title || '';
+		var d0 = cur.meta_description || '';
+		var s0 = cur.slug || '';
+		var kw = (cur.keywords || [])[0] || '';
+		var box = el('div', { class: 'ssai-snippet' });
+		var view = function (t, d, url) {
+			var tc = t.length, dc = d.length;
+			var hasT = kw && normFa(t).indexOf(normFa(kw)) !== -1;
+			var hasD = kw && normFa(d).indexOf(normFa(kw)) !== -1;
+			return [
+				el('div', { class: 'ssai-snippet-head' }, [
+					el('span', { class: 'description', text: 'پیش‌نمایش در گوگل' }),
+					el('span', { class: 'ssai-count ' + (tc >= 30 && tc <= 60 ? 'ssai-ok' : 'ssai-err'), text: 'عنوان ' + tc + '/60' }),
+					el('span', { class: 'ssai-count ' + (dc >= 120 && dc <= 160 ? 'ssai-ok' : 'ssai-err'), text: 'توضیحات ' + dc + '/160' }),
+					kw ? el('span', { class: 'ssai-count ' + (hasT ? 'ssai-ok' : 'ssai-err'), text: (hasT ? '✓' : '✗') + ' کلمه کلیدی در عنوان' }) : null,
+					kw ? el('span', { class: 'ssai-count ' + (hasD ? 'ssai-ok' : 'ssai-err'), text: (hasD ? '✓' : '✗') + ' در توضیحات' }) : null
+				]),
+				el('div', { class: 'ssai-snippet-url', dir: 'ltr', text: url }),
+				el('div', { class: 'ssai-snippet-title', text: t.length > 65 ? t.slice(0, 62) + '…' : t }),
+				el('div', { class: 'ssai-snippet-desc', text: d ? (d.length > 165 ? d.slice(0, 160) + '…' : d) : '(توضیحات متا ندارد – گوگل بخشی از متن صفحه را نشان می‌دهد)' })
+			];
+		};
+		var urlFor = function (slug) {
+			var u = '';
+			try { u = decodeURI(cur.url || ''); } catch (e) { u = cur.url || ''; }
+			if (!s0 || slug === s0) return u;
+			var enc = encodeURIComponent(s0), dec = s0;
+			return u.replace('/' + dec + '/', '/' + slug + '/').replace('/' + enc + '/', '/' + slug + '/');
+		};
+		var showView = function () {
+			box.textContent = '';
+			view(t0, d0, urlFor(s0)).forEach(function (n) { if (n) box.appendChild(n); });
+			if (S.canApply) {
+				var eb = el('button', { type: 'button', class: 'button button-small ssai-snippet-edit', text: '✎ ویرایش اسنیپت' });
+				eb.addEventListener('click', showEdit);
+				box.appendChild(el('div', { class: 'ssai-sugg-actions' }, [eb]));
+			}
+		};
+		var showEdit = function () {
+			box.textContent = '';
+			var prev = el('div', { class: 'ssai-snippet-live' });
+			var ti = el('input', { type: 'text', class: 'large-text' }); ti.value = t0;
+			var si = el('input', { type: 'text', class: 'large-text', dir: 'ltr' }); si.value = s0;
+			var di = el('textarea', { class: 'large-text', rows: '3' }); di.value = d0;
+			var draw = function () {
+				prev.textContent = '';
+				view(ti.value, di.value, urlFor(si.value.trim())).forEach(function (n) { if (n) prev.appendChild(n); });
+			};
+			[ti, si, di].forEach(function (x) { x.addEventListener('input', draw); });
+			draw();
+			var save = el('button', { type: 'button', class: 'button button-primary', text: 'ذخیره اسنیپت' });
+			var cancel = el('button', { type: 'button', class: 'button', text: 'لغو' });
+			cancel.addEventListener('click', showView);
+			save.addEventListener('click', function () {
+				var ch = [];
+				if (ti.value.trim() !== t0.trim()) ch.push({ field: 'seo_title', value: ti.value.trim() });
+				if (di.value.trim() !== d0.trim()) ch.push({ field: 'meta_description', value: di.value.trim() });
+				var ns = si.value.trim();
+				if (ns && ns !== s0) ch.push({ field: 'slug', value: ns });
+				if (!ch.length) { showView(); return; }
+				var note = ns && ns !== s0
+					? 'نامک عوض می‌شود. ' + (S.autoRedirect ? 'نشانی قدیمی خودکار با ریدایرکت 301 به نشانی جدید می‌رود.' : 'هشدار: «ریدایرکت خودکار» در تنظیمات سئو خاموش است؛ بعد از تغییر، از بخش «ریدایرکت و ۴۰۴» یک ریدایرکت 301 از نشانی قدیمی بسازید.') + ' تغییر نشانی صفحه‌ای که در گوگل کلیک می‌گیرد معمولاً تا چند هفته روی رتبه اثر می‌گذارد.'
+					: '';
+				applyMany(ch, save, note);
+			});
+			box.appendChild(prev);
+			box.appendChild(el('label', { class: 'ssai-snippet-lbl', text: 'عنوان سئو (همان‌طور که در گوگل نمایش داده شود):' }));
+			box.appendChild(ti);
+			box.appendChild(el('label', { class: 'ssai-snippet-lbl', text: 'نامک (بخش آخر آدرس):' }));
+			box.appendChild(si);
+			box.appendChild(el('label', { class: 'ssai-snippet-lbl', text: 'توضیحات متا (۱۲۰ تا ۱۶۰ نویسه):' }));
+			box.appendChild(di);
+			box.appendChild(el('div', { class: 'ssai-sugg-actions' }, [cancel, save]));
+		};
+		showView();
+		return box;
 	}
 
 	function renderRules(r) {
@@ -587,8 +677,8 @@
 		renderHistory(r.history);
 	}
 
-	function loadRules() {
-		return request('rules', { post_id: S.postId }).then(function (r) {
+	function loadRules(fresh) {
+		return request('rules', { post_id: S.postId, fresh: fresh ? 1 : 0 }).then(function (r) {
 			state.rules = r;
 			renderRules(r);
 			renderAi();
@@ -602,7 +692,7 @@
 
 		var btnRefresh = el('button', { type: 'button', class: 'button', text: 'بررسی مجدد' });
 		var btnAi = el('button', { type: 'button', class: 'button button-primary', text: 'تحلیل با هوش مصنوعی' });
-		btnRefresh.addEventListener('click', function () { busy(btnRefresh, true, '…'); loadRules().then(function () { busy(btnRefresh, false); }); });
+		btnRefresh.addEventListener('click', function () { busy(btnRefresh, true, '…'); loadRules(true).then(function () { busy(btnRefresh, false); }); });
 		btnAi.addEventListener('click', function () {
 			busy(btnAi, true, 'در حال تحلیل… (ممکن است تا یک دقیقه طول بکشد)');
 			msg('');

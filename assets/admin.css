@@ -459,3 +459,7 @@
 .ssai-insight-how { margin: 2px 0 4px; }
 .ssai-insight-actions li { margin-bottom: 12px; line-height: 1.9; }
 @media print { #adminmenumain, #wpadminbar, #wpfooter, .ssai-report > .ssai-card:first-of-type, .notice { display: none !important; } #wpcontent { margin: 0 !important; } }
+.ssai .ssai-snippet-live { border-bottom: 1px dashed #dcdcde; padding-bottom: 8px; margin-bottom: 8px; }
+.ssai .ssai-snippet-lbl { display: block; font-size: 12px; margin: 8px 0 3px; color: #50575e; }
+.ssai .ssai-snippet .ssai-sugg-actions { margin-top: 8px; }
+.ssai .ssai-snippet input[type="text"], .ssai .ssai-snippet textarea { width: 100%; box-sizing: border-box; }

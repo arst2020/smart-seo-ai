@@ -52,8 +52,9 @@ class SSAI_Analyzer {
 			return $c;
 		}
 		if ( $live && 'publish' === $post->post_status && empty( $post->post_password ) ) {
+			// nowprocket / nocache: page caches (WP Rocket, LiteSpeed, …) serve the live page, not a stored copy.
 			$res = wp_remote_get(
-				add_query_arg( 'ssai_h1', time(), get_permalink( $post ) ),
+				add_query_arg( array( 'ssai_h1' => time(), 'nowprocket' => 1, 'nocache' => 1 ), get_permalink( $post ) ),
 				array(
 					'timeout'             => 12,
 					'redirection'         => 2,
@@ -63,7 +64,12 @@ class SSAI_Analyzer {
 				)
 			);
 			$html = is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ? '' : (string) wp_remote_retrieve_body( $res );
+			if ( '' === $html || false === stripos( $html, '<body' ) ) {
+				$why = is_wp_error( $res ) ? $res->get_error_message() : 'کد پاسخ ' . (int) wp_remote_retrieve_response_code( $res ) . ( 200 === (int) wp_remote_retrieve_response_code( $res ) ? ' بدون HTML صفحه' : '' );
+				set_transient( 'ssai_live_err_' . $post_id, $why, HOUR_IN_SECONDS );
+			}
 			if ( '' !== $html && false !== stripos( $html, '<body' ) ) {
+				delete_transient( 'ssai_live_err_' . $post_id );
 				$list = array();
 				if ( preg_match_all( '/<h1\b[^>]*>(.*?)<\/h1>/is', $html, $m ) ) {
 					foreach ( $m[1] as $h ) {
@@ -74,6 +80,7 @@ class SSAI_Analyzer {
 				$c = array(
 					'h1'   => $list,
 					'src'  => 'live',
+					'time' => time(),
 					'mod'  => $post->post_modified_gmt,
 					'main' => self::main_area( $html, $post ),
 					'head' => self::head_tags( $html ),
@@ -82,11 +89,14 @@ class SSAI_Analyzer {
 				return $c;
 			}
 		}
+		// An Ahrefs crawl only says something about the page as it was then: ignore it once the page has been edited.
 		$ah = get_option( 'ssai_ahrefs' );
 		if ( ! empty( $ah['pages'] ) && class_exists( 'SSAI_GSC_Import' ) ) {
-			$k = SSAI_GSC_Import::url_key( get_permalink( $post ) );
-			if ( isset( $ah['pages'][ $k ] ) ) {
-				return array( 'h1' => (array) $ah['pages'][ $k ]['h1'], 'src' => 'ahrefs' );
+			$k        = SSAI_GSC_Import::url_key( get_permalink( $post ) );
+			$crawled  = isset( $ah['time'] ) ? (int) $ah['time'] : 0;
+			$modified = (int) strtotime( $post->post_modified_gmt . ' UTC' );
+			if ( isset( $ah['pages'][ $k ] ) && $crawled && $crawled >= $modified ) {
+				return array( 'h1' => (array) $ah['pages'][ $k ]['h1'], 'src' => 'ahrefs', 'time' => $crawled );
 			}
 		}
 		return null;
@@ -310,7 +320,8 @@ class SSAI_Analyzer {
 		// shortcodes); the published page fills those gaps.
 		$ph       = SSAI_Content::has_draft( $post_id ) ? null : self::page_h1s( $post_id, $live );
 		$live_txt = '';
-		$d['page_h1'] = $ph ? array_values( (array) $ph['h1'] ) : null;
+		$d['page_h1']     = $ph ? array_values( (array) $ph['h1'] ) : null;
+		$d['page_h1_src'] = $ph ? ( 'ahrefs' === $ph['src'] ? 'Ahrefs crawl of ' . gmdate( 'Y-m-d', (int) $ph['time'] ) : 'published page, fetched ' . gmdate( 'Y-m-d H:i', isset( $ph['time'] ) ? (int) $ph['time'] : time() ) . ' UTC' ) : null;
 		if ( $ph && ! empty( $ph['main'] ) ) {
 			$lm = $ph['main'];
 			if ( $lm['internal'] > $d['internal_links'] ) {
@@ -564,6 +575,8 @@ class SSAI_Analyzer {
 			} else {
 				$items[] = self::item( 'h1', 'good', 'صفحه دقیقاً یک تیتر H1 دارد: «' . mb_substr( $list[0], 0, 60 ) . '».', 'title' );
 			}
+		} elseif ( $live && ( $why = get_transient( 'ssai_live_err_' . $post_id ) ) ) {
+			$items[] = self::item( 'h1_unknown', 'warning', 'صفحه منتشرشده خوانده نشد (' . $why . ')؛ تعداد H1 صفحه بررسی نشد. اگر فایروال یا CDN درخواست‌های خود سرور را می‌بندد، آدرس IP سرور را مجاز کنید.', 'title' );
 		} elseif ( 'elementor' === $d['builder'] ) {
 			if ( $h1 > 1 ) {
 				$items[] = self::item( 'h1', 'warning', sprintf( 'صفحه %d تیتر H1 دارد:%sهر صفحه فقط یک H1 داشته باشد؛ بقیه را در تنظیمات ویجت به H2 تغییر دهید.', $h1, self::q( $h1_texts, 5 ) ), 'title', '', 'در المنتور روی تیتر کلیک کنید و «تگ HTML» را H2 بگذارید.' );
@@ -642,6 +655,7 @@ class SSAI_Analyzer {
 			'kw_meta'    => 2,
 			'words'      => 2,
 			'kw_unique'  => 2,
+			'h1_unknown' => 0, // A notice only: the score does not depend on whether the page could be fetched.
 		);
 		$total   = 0;
 		$got     = 0;
@@ -754,7 +768,7 @@ class SSAI_Analyzer {
 			. 'seo_title: 50-60 characters, primary keyword at the beginning, a real number only if it is true for the business, one persuasive word, brand at the end if it fits. '
 			. 'Meta description 120-160 characters with the primary keyword and a call to action. Slug: short, lowercase, hyphen separated. '
 			. 'Only suggest alt texts for images listed in the input, using their exact src; include the primary keyword in at least one alt where it truly describes the image. '
-			. 'IMPORTANT: "headings" come only from the editor content; the theme usually prints the page title as the H1 outside it. "page_h1" lists the H1 tags of the PUBLISHED page (null = unknown). Never report a missing H1 when page_h1 has an entry; report multiple H1s only when page_h1 has more than one. '
+			. 'IMPORTANT: "headings" come only from the editor content; the theme usually prints the page title as the H1 outside it. "page_h1" lists the H1 tags of the PUBLISHED page (null = unknown) and "page_h1_source" says where that list comes from. Never report a missing H1 when page_h1 has an entry; report multiple H1s only when page_h1 has more than one, and if page_h1_source is an Ahrefs crawl say so with its date ("according to the Ahrefs crawl of …") instead of stating it as current fact. Never infer H1 tags from "headings" or from page text. '
 			. 'internal_links / external_links already include links found on the published page. "rule_findings" are verified checks: do not contradict them. '
 			. 'Every issue must be specific and cite its evidence from the input: quote the exact elements involved (e.g. the text of each duplicate H1, the image file names without alt, the current title or meta text with its length, the paragraph that is too long, the missing keyword). Never write a generic statement such as "duplicate H1 confuses search engines" without showing which ones. If you cannot point to concrete evidence in the input, do not report the issue. When an issue involves several elements, put each one on its own line as a numbered list inside the message, e.g. "Two H1 tags:\nItem 1: «…»\nItem 2: «…»" (use \n line breaks, write "Item" in the output language, and list every element even if two texts are identical). '
 			. "Never invent facts, prices, numbers or claims about the business.\n\n" . SSAI_Guidelines::prompt();
@@ -773,6 +787,7 @@ class SSAI_Analyzer {
 			'site_name'        => get_bloginfo( 'name' ),
 			'word_count'       => $d['words'],
 			'page_h1'          => isset( $d['page_h1'] ) ? $d['page_h1'] : null,
+			'page_h1_source'   => isset( $d['page_h1_src'] ) ? $d['page_h1_src'] : null,
 			'headings'         => $d['headings'],
 			'images'           => $images,
 			'internal_links'   => $d['internal_links'],
