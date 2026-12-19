@@ -458,6 +458,9 @@ class SSAI_Ahrefs {
 					<button class="button button-primary">وارد کردن</button>
 				</form>
 			<?php endif; ?>
+			<?php if ( $d && $d['time'] < time() - 30 * DAY_IN_SECONDS ) : ?>
+				<p class="ssai-msg ssai-msg-warning">این داده‌ها <?php echo esc_html( number_format_i18n( floor( ( time() - $d['time'] ) / DAY_IN_SECONDS ) ) ); ?> روز قدیمی است. در Ahrefs Webmaster Tools از Bulk export خروجی تازه بگیرید و همه فایل‌ها را با هم (یا یک ZIP) همین‌جا وارد کنید.</p>
+			<?php endif; ?>
 			<?php if ( $d ) : ?>
 				<p class="description">آخرین ورود: <?php echo esc_html( wp_date( 'Y/m/d H:i', $d['time'] ) ); ?>
 				<?php if ( $admin ) : ?>

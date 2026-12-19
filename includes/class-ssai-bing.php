@@ -12,10 +12,149 @@ class SSAI_Bing {
 	const SLUG = 'smart-seo-ai-bing';
 	const OPT  = 'ssai_bing';
 	const API  = 'https://ssl.bing.com/webmaster/api.svc/json/';
+	const LINKS = 'ssai_bing_links';
+	const CRON  = 'ssai_bing_daily';
 
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 21 );
 		add_action( 'admin_post_ssai_bing', array( __CLASS__, 'handle' ) );
+		add_action( 'init', array( __CLASS__, 'schedule' ) );
+		add_action( self::CRON, array( __CLASS__, 'cron' ) );
+	}
+
+	public static function schedule() {
+		if ( self::connected() && ! wp_next_scheduled( self::CRON ) ) {
+			wp_schedule_event( time() + 900, 'daily', self::CRON );
+		}
+	}
+
+	/** Daily: backlinks snapshot + Bing clicks/impressions into the SEO history. */
+	public static function cron() {
+		if ( ! self::connected() ) {
+			return;
+		}
+		self::links( true );
+		$d = self::data( true );
+		if ( ! is_wp_error( $d ) && class_exists( 'SSAI_History' ) ) {
+			SSAI_History::install();
+			foreach ( $d['days'] as $day => $v ) {
+				SSAI_History::put( $day, array( 'bing_clicks' => (int) $v[0], 'bing_impr' => (int) $v[1] ) );
+			}
+		}
+	}
+
+	/** List part of a Bing answer, whether it is wrapped ({Links:[…]}) or not. */
+	private static function rows_of( $d, $key ) {
+		if ( is_array( $d ) && isset( $d[ $key ] ) && is_array( $d[ $key ] ) ) {
+			return $d[ $key ];
+		}
+		return is_array( $d ) && isset( $d[0] ) ? $d : array();
+	}
+
+	private static function domain( $url ) {
+		return preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) ) );
+	}
+
+	/**
+	 * Inbound links known to Bing: total, linked pages, referring domains (sampled from the most
+	 * linked pages), new / lost domains since the previous snapshot. Kept with a daily history.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function links( $force = false ) {
+		$snap = get_option( self::LINKS );
+		$snap = is_array( $snap ) ? $snap : array();
+		if ( ! $force && ! empty( $snap['time'] ) && $snap['time'] > time() - DAY_IN_SECONDS ) {
+			return $snap;
+		}
+		$site    = self::get()['site'];
+		$targets = array();
+		$total   = 0;
+		for ( $page = 0; $page < 20; $page++ ) {
+			$r = self::api( 'GetLinkCounts', array( 'siteUrl' => $site, 'page' => $page ) );
+			if ( is_wp_error( $r ) ) {
+				if ( 0 === $page ) {
+					return $r;
+				}
+				break;
+			}
+			foreach ( self::rows_of( $r, 'Links' ) as $l ) {
+				if ( ! empty( $l['Url'] ) ) {
+					$targets[ $l['Url'] ] = (int) ( isset( $l['Count'] ) ? $l['Count'] : 0 );
+					$total               += $targets[ $l['Url'] ];
+				}
+			}
+			$pages = isset( $r['TotalPages'] ) ? (int) $r['TotalPages'] : 1;
+			if ( $page + 1 >= $pages ) {
+				break;
+			}
+		}
+		arsort( $targets );
+		// Referring domains: source pages of the most linked targets (first page of each).
+		$domains = array();
+		$self    = self::domain( home_url() );
+		foreach ( array_slice( array_keys( $targets ), 0, 25 ) as $t ) {
+			$r = self::api( 'GetUrlLinks', array( 'siteUrl' => $site, 'link' => $t, 'page' => 0 ) );
+			if ( is_wp_error( $r ) ) {
+				continue;
+			}
+			foreach ( self::rows_of( $r, 'Details' ) as $x ) {
+				$dm = self::domain( isset( $x['Url'] ) ? $x['Url'] : '' );
+				if ( '' === $dm || $dm === $self ) {
+					continue;
+				}
+				if ( ! isset( $domains[ $dm ] ) ) {
+					$domains[ $dm ] = array( 'n' => 0, 'anchor' => '', 'from' => '', 'to' => $t );
+				}
+				++$domains[ $dm ]['n'];
+				if ( '' === $domains[ $dm ]['anchor'] && ! empty( $x['AnchorText'] ) ) {
+					$domains[ $dm ]['anchor'] = sanitize_text_field( $x['AnchorText'] );
+					$domains[ $dm ]['from']   = esc_url_raw( $x['Url'] );
+				}
+			}
+		}
+		uasort( $domains, function ( $a, $b ) { return $b['n'] - $a['n']; } );
+		$old_domains = isset( $snap['domain_list'] ) ? (array) $snap['domain_list'] : array();
+		$names       = array_keys( $domains );
+		$hist        = isset( $snap['hist'] ) ? (array) $snap['hist'] : array();
+		$today       = gmdate( 'Y-m-d' );
+		$hist[ $today ] = array( $total, count( $targets ), count( $domains ) );
+		ksort( $hist );
+		$out = array(
+			'time'        => time(),
+			'total'       => $total,
+			'targets'     => array_slice( $targets, 0, 100, true ),
+			'target_n'    => count( $targets ),
+			'domains'     => array_slice( $domains, 0, 200, true ),
+			'domain_list' => $names,
+			'new'         => $old_domains ? array_values( array_diff( $names, $old_domains ) ) : array(),
+			'lost'        => $old_domains ? array_values( array_diff( $old_domains, $names ) ) : array(),
+			'prev_time'   => isset( $snap['time'] ) ? $snap['time'] : 0,
+			'hist'        => array_slice( $hist, -400, null, true ),
+		);
+		update_option( self::LINKS, $out, false );
+		if ( class_exists( 'SSAI_History' ) ) {
+			SSAI_History::install();
+			SSAI_History::put( $today, array( 'bing_links' => $total, 'bing_rd' => count( $domains ) ) );
+		}
+		return $out;
+	}
+
+	/** Referring domains grew suddenly (more than 3× within ~30 days)? */
+	public static function sudden_growth() {
+		$s = get_option( self::LINKS );
+		if ( ! is_array( $s ) || empty( $s['hist'] ) ) {
+			return false;
+		}
+		$now  = end( $s['hist'] );
+		$then = null;
+		foreach ( $s['hist'] as $day => $v ) {
+			if ( $day >= gmdate( 'Y-m-d', time() - 35 * DAY_IN_SECONDS ) ) {
+				$then = $v;
+				break;
+			}
+		}
+		return $then && $then[2] >= 5 && $now[2] > 3 * $then[2];
 	}
 
 	public static function menu() {
@@ -132,8 +271,16 @@ class SSAI_Bing {
 		}
 		$o   = self::get();
 		$msg = '';
+		if ( ! empty( $_POST['links_refresh'] ) ) {
+			$l   = self::links( true );
+			$msg = is_wp_error( $l ) ? $l->get_error_message() : 'بک‌لینک‌های بینگ دریافت شد.';
+			wp_safe_redirect( add_query_arg( array( 'page' => self::SLUG, 'msg' => rawurlencode( $msg ) ), admin_url( 'admin.php' ) ) . '#ssai-bing-links' );
+			exit;
+		}
 		if ( ! empty( $_POST['disconnect'] ) ) {
 			delete_option( self::OPT );
+			delete_option( self::LINKS );
+			wp_clear_scheduled_hook( self::CRON );
 			$msg = 'اتصال بینگ حذف شد.';
 		} else {
 			$key  = isset( $_POST['key'] ) ? preg_replace( '/[^A-Za-z0-9]/', '', wp_unslash( $_POST['key'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
@@ -272,8 +419,62 @@ class SSAI_Bing {
 						</tbody></table>
 					</section>
 				<?php endif; ?>
+				<?php self::links_section(); ?>
 			<?php endif; ?>
 		</div>
+		<?php
+	}
+
+	private static function links_section() {
+		$l = self::links();
+		$n = function ( $x ) { return number_format_i18n( $x ); };
+		?>
+		<section class="ssai-card" id="ssai-bing-links">
+			<h2>بک‌لینک‌ها از دید بینگ</h2>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-bottom:10px">
+				<input type="hidden" name="action" value="ssai_bing"><input type="hidden" name="links_refresh" value="1"><?php wp_nonce_field( 'ssai_bing' ); ?>
+				<button class="button">دریافت دوباره بک‌لینک‌ها</button>
+				<span class="description">هر روز خودکار دریافت و در «تاریخچه سئو» ثبت می‌شود. دامنه‌های لینک‌دهنده از صفحه‌های پرلینک‌تر نمونه‌برداری می‌شوند، پس عدد آن کمتر از Ahrefs است؛ روندش مهم است.</span>
+			</form>
+			<?php if ( is_wp_error( $l ) ) : ?>
+				<div class="notice notice-error inline"><p><?php echo esc_html( $l->get_error_message() ); ?></p></div>
+			<?php else : ?>
+				<?php if ( self::sudden_growth() ) : ?>
+					<p class="ssai-msg ssai-msg-error"><strong>رشد ناگهانی:</strong> تعداد دامنه‌های لینک‌دهنده در حدود یک ماه بیش از ۳ برابر شده است. اگر خودتان لینک‌سازی نکرده‌اید، فهرست دامنه‌های جدید را بررسی کنید؛ ممکن است لینک اسپم خودکار باشد.</p>
+				<?php endif; ?>
+				<div class="ssai-tiles">
+					<div class="ssai-tile"><span class="ssai-tile-label">لینک‌های ورودی</span><strong><?php echo esc_html( $n( $l['total'] ) ); ?></strong></div>
+					<div class="ssai-tile"><span class="ssai-tile-label">صفحه‌های لینک‌گرفته</span><strong><?php echo esc_html( $n( $l['target_n'] ) ); ?></strong></div>
+					<div class="ssai-tile"><span class="ssai-tile-label">دامنه‌های لینک‌دهنده (نمونه)</span><strong><?php echo esc_html( $n( count( $l['domain_list'] ) ) ); ?></strong></div>
+					<?php if ( $l['prev_time'] ) : ?>
+						<div class="ssai-tile"><span class="ssai-tile-label">دامنه جدید / ازدست‌رفته</span><strong><?php echo esc_html( $n( count( $l['new'] ) ) . ' / ' . $n( count( $l['lost'] ) ) ); ?></strong><span class="description"><?php echo esc_html( 'از ' . wp_date( 'Y/m/d', $l['prev_time'] ) ); ?></span></div>
+					<?php endif; ?>
+				</div>
+				<?php if ( $l['new'] || $l['lost'] ) : ?>
+					<p><?php if ( $l['new'] ) : ?><strong>جدید:</strong> <span dir="ltr"><?php echo esc_html( implode( '، ', array_slice( $l['new'], 0, 30 ) ) ); ?></span><br><?php endif; ?>
+					<?php if ( $l['lost'] ) : ?><strong>ازدست‌رفته:</strong> <span dir="ltr"><?php echo esc_html( implode( '، ', array_slice( $l['lost'], 0, 30 ) ) ); ?></span><?php endif; ?></p>
+				<?php endif; ?>
+				<div class="ssai-cards">
+					<div>
+						<h3>صفحه‌های با بیشترین لینک</h3>
+						<table class="widefat striped"><thead><tr><th>صفحه</th><th>لینک</th></tr></thead><tbody>
+						<?php foreach ( array_slice( $l['targets'], 0, 25, true ) as $u => $c ) : ?>
+							<tr><td dir="ltr" style="text-align:left"><?php echo esc_html( rawurldecode( (string) wp_parse_url( $u, PHP_URL_PATH ) ) ); ?></td><td><?php echo esc_html( $n( $c ) ); ?></td></tr>
+						<?php endforeach; ?>
+						</tbody></table>
+					</div>
+					<div>
+						<h3>دامنه‌های لینک‌دهنده</h3>
+						<table class="widefat striped"><thead><tr><th>دامنه</th><th>لینک</th><th>نمونه انکر</th></tr></thead><tbody>
+						<?php foreach ( array_slice( $l['domains'], 0, 40, true ) as $dm => $x ) : ?>
+							<tr><td dir="ltr" style="text-align:left"><?php echo '' !== $x['from'] ? '<a href="' . esc_url( $x['from'] ) . '" target="_blank" rel="noopener nofollow">' . esc_html( $dm ) . '</a>' : esc_html( $dm ); ?></td><td><?php echo esc_html( $n( $x['n'] ) ); ?></td><td><?php echo esc_html( $x['anchor'] ); ?></td></tr>
+						<?php endforeach; ?>
+						</tbody></table>
+					</div>
+				</div>
+				<p class="description"><?php echo esc_html( 'دریافت: ' . wp_date( 'Y/m/d H:i', $l['time'] ) ); ?></p>
+			<?php endif; ?>
+		</section>
 		<?php
 	}
 }

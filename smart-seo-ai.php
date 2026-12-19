@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Smart SEO AI Assistant
  * Description:       ساخت NFPSMART — افزونه کامل سئو با هوش مصنوعی رایگان: عنوان و متا، Schema (کسب‌وکار، مقاله، محصول ووکامرس)، نقشه سایت، ریدایرکت و ۴۰۴، Breadcrumb، بررسی محتوا، AEO/GEO، سرچ کنسول و بک‌لینک؛ سازگار با المنتور و WPML/Polylang؛ جایگزین Rank Math با انتقال اطلاعات. همه تغییرات فقط با تأیید مدیر.
- * Version:           3.5.2
+ * Version:           3.5.3
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            ARST (NFPSMART)
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SSAI_VERSION', '3.5.2' );
+define( 'SSAI_VERSION', '3.5.3' );
 define( 'SSAI_FILE', __FILE__ );
 define( 'SSAI_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SSAI_URL', plugin_dir_url( __FILE__ ) );
@@ -86,7 +86,7 @@ register_activation_hook(
 	}
 );
 register_deactivation_hook( __FILE__, array( 'SSAI_Guidelines', 'deactivate' ) );
-register_deactivation_hook( __FILE__, function () { wp_clear_scheduled_hook( 'ssai_rank_daily' ); wp_clear_scheduled_hook( 'ssai_history_daily' ); wp_clear_scheduled_hook( 'ssai_weekly_report' ); wp_clear_scheduled_hook( 'ssai_employer_daily' ); wp_clear_scheduled_hook( 'ssai_gsc_live_sync' ); } );
+register_deactivation_hook( __FILE__, function () { wp_clear_scheduled_hook( 'ssai_rank_daily' ); wp_clear_scheduled_hook( 'ssai_history_daily' ); wp_clear_scheduled_hook( 'ssai_weekly_report' ); wp_clear_scheduled_hook( 'ssai_employer_daily' ); wp_clear_scheduled_hook( 'ssai_gsc_live_sync' ); wp_clear_scheduled_hook( 'ssai_bing_daily' ); } );
 
 add_action( 'plugins_loaded', array( 'SSAI_Crypt', 'init' ), 0 );
 

@@ -38,6 +38,10 @@ class SSAI_History {
 			'e404'     => array( 'آدرس‌های ۴۰۴ (۷ روز)', 'int', true, '#b45309' ),
 			'rd'       => array( 'دامنه‌های لینک‌دهنده (Ahrefs)', 'int', false, '#64748b' ),
 			'opr'      => array( 'Open PageRank', 'dec', false, '#475569' ),
+			'bing_links'  => array( 'لینک‌های ورودی (Bing)', 'int', false, '#0f766e' ),
+			'bing_rd'     => array( 'دامنه‌های لینک‌دهنده (Bing، نمونه)', 'int', false, '#14b8a6' ),
+			'bing_clicks' => array( 'کلیک روزانه از بینگ', 'int', false, '#0e7490' ),
+			'bing_impr'   => array( 'نمایش روزانه در بینگ', 'int', false, '#67e8f9' ),
 			'changes'  => array( 'تغییرات اعمال‌شده با افزونه', 'int', false, '#94a3b8' ),
 		);
 	}

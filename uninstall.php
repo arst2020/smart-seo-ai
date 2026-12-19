@@ -13,6 +13,7 @@ delete_option( 'ssai_gsc' );
 delete_option( 'ssai_gsc_status' );
 delete_option( 'ssai_gsc_period' );
 wp_clear_scheduled_hook( 'ssai_gsc_live_sync' );
+wp_clear_scheduled_hook( 'ssai_bing_daily' );
 delete_option( 'ssai_ai_last' );
 delete_option( 'ssai_brand' );
 delete_option( 'ssai_calendar' );

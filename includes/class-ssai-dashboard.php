@@ -201,6 +201,13 @@ class SSAI_Dashboard {
 			$a[] = array( 3, 'بررسی AEO / GEO / SXO هنوز انجام نشده است.', SSAI_Site::url( array( 'tab' => 'ai' ) ), 'شروع' );
 		}
 		$ah = SSAI_Ahrefs::summary();
+		$ahd = SSAI_Ahrefs::data();
+		if ( $ahd && ! empty( $ahd['time'] ) && $ahd['time'] < time() - 30 * DAY_IN_SECONDS ) {
+			$a[] = array( 3, sprintf( 'داده Ahrefs %s روز پیش وارد شده؛ از Ahrefs › Bulk export خروجی تازه بگیرید و همه فایل‌ها را یک‌جا (یا ZIP) وارد کنید.', number_format_i18n( floor( ( time() - $ahd['time'] ) / DAY_IN_SECONDS ) ) ), SSAI_Site::url( array( 'tab' => 'ahrefs' ) ), 'وارد کردن' );
+		}
+		if ( class_exists( 'SSAI_Bing' ) && SSAI_Bing::connected() && SSAI_Bing::sudden_growth() ) {
+			$a[] = array( 2, 'دامنه‌های لینک‌دهنده (بینگ) در حدود یک ماه بیش از ۳ برابر شده‌اند؛ اگر لینک‌سازی نکرده‌اید، احتمال لینک اسپم خودکار.', admin_url( 'admin.php?page=' . SSAI_Bing::SLUG . '#ssai-bing-links' ), 'بررسی' );
+		}
 		if ( $ah ) {
 			$au = SSAI_Site::url( array( 'tab' => 'ahrefs' ) );
 			if ( $ah['rd'] && $ah['rd'][1] && $ah['rd'][0] > 5 * $ah['rd'][1] ) {
