@@ -100,6 +100,7 @@ class SSAI_GSC_Relay {
 	/** Persian text (with the fix) for the relay's known English errors. */
 	public static function fa( $msg ) {
 		$url = (string) SSAI_GSC::get( 'relay_url' );
+		$url = '' !== $url ? $url : 'همان آدرسی که در تنظیمات سرچ کنسول افزونه وارد کرده‌اید';
 		if ( false !== stripos( $msg, 'has expired or was revoked' ) ) {
 			return 'ورود گوگل در سرور واسط منقضی یا لغو شده است. آدرس سرور واسط (' . $url . ') را در مرورگر باز کنید و دوباره با گوگل وارد شوید. اگر این هر ۷ روز تکرار می‌شود، برنامه OAuth در Google Cloud هنوز در حالت Testing است: در Google Auth Platform › Audience آن را Publish (In production) کنید، بعد یک بار دوباره وارد شوید.';
 		}
