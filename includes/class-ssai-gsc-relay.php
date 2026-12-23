@@ -97,6 +97,21 @@ class SSAI_GSC_Relay {
 		);
 	}
 
+	/** Persian text (with the fix) for the relay's known English errors. */
+	public static function fa( $msg ) {
+		$url = (string) SSAI_GSC::get( 'relay_url' );
+		if ( false !== stripos( $msg, 'has expired or was revoked' ) ) {
+			return 'ورود گوگل در سرور واسط منقضی یا لغو شده است. آدرس سرور واسط (' . $url . ') را در مرورگر باز کنید و دوباره با گوگل وارد شوید. اگر این هر ۷ روز تکرار می‌شود، برنامه OAuth در Google Cloud هنوز در حالت Testing است: در Google Auth Platform › Audience آن را Publish (In production) کنید، بعد یک بار دوباره وارد شوید.';
+		}
+		if ( false !== stripos( $msg, 'not signed in to Google yet' ) ) {
+			return 'سرور واسط هنوز به گوگل وارد نشده است. آدرس سرور واسط (' . $url . ') را در مرورگر باز کنید و با گوگل وارد شوید.';
+		}
+		if ( preg_match( '/Google token request failed \((\d+)\): (.*)$/s', $msg, $m ) ) {
+			return 'سرور واسط از گوگل توکن نگرفت (کد ' . $m[1] . '): ' . $m[2];
+		}
+		return $msg;
+	}
+
 	public static function decode( $res ) {
 		if ( is_wp_error( $res ) ) {
 			return new WP_Error( 'ssai_relay_http', 'اتصال به سرور واسط ناموفق بود: ' . $res->get_error_message() );
@@ -107,7 +122,7 @@ class SSAI_GSC_Relay {
 			return new WP_Error( 'ssai_relay_bad', 'سرور واسط پاسخ معتبری نداد (کد ' . $code . '). آدرس را بررسی کنید؛ باید آدرس پوشه‌ای باشد که index.php واسط در آن است.' );
 		}
 		if ( empty( $data['ok'] ) ) {
-			$msg  = isset( $data['error'] ) ? (string) $data['error'] : 'خطای ناشناخته';
+			$msg  = isset( $data['error'] ) ? self::fa( (string) $data['error'] ) : 'خطای ناشناخته';
 			$rc   = isset( $data['code'] ) ? (string) $data['code'] : '';
 			if ( 'bad_key' === $rc ) {
 				$msg .= ' — کلید افزونه با کلید config.php واسط یکی نیست.';
@@ -179,7 +194,7 @@ class SSAI_GSC_Relay {
 			$out[] = sprintf( 'اتصال مستقیم سرچ کنسول از %s خطا می‌دهد: %s', $fmt( $s['direct']['fail'] ), $s['direct']['error'] ) . ( self::configured() && ! $s['relay']['fail'] ? ' — داده فعلاً از سرور واسط می‌آید.' : '' );
 		}
 		if ( self::configured() && $s['relay']['fail'] && $now - $s['relay']['fail'] > self::ALERT ) {
-			$out[] = sprintf( 'سرور واسط سرچ کنسول از %s خطا می‌دهد: %s', $fmt( $s['relay']['fail'] ), $s['relay']['error'] );
+			$out[] = sprintf( 'سرور واسط سرچ کنسول از %s خطا می‌دهد: %s', $fmt( $s['relay']['fail'] ), self::fa( $s['relay']['error'] ) );
 		}
 		return $out;
 	}
