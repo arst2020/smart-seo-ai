@@ -79,6 +79,7 @@ class SSAI_More {
 			'weekly'  => 'گزارش هفتگی',
 			'ai'      => 'مصرف و دستورهای هوش مصنوعی',
 			'brand'   => 'برند و گزارش مشتری',
+			'modules' => 'بخش‌های اختیاری',
 		);
 	}
 
@@ -121,6 +122,35 @@ class SSAI_More {
 				$extra[ $t ] = isset( $in['extra'][ $t ] ) ? mb_substr( sanitize_textarea_field( $in['extra'][ $t ] ), 0, 2000 ) : '';
 			}
 			update_option( SSAI_AI_Usage::OPT, array( 'daily_max' => absint( isset( $in['daily_max'] ) ? $in['daily_max'] : 0 ), 'cache_hours' => min( 168, absint( isset( $in['cache_hours'] ) ? $in['cache_hours'] : 0 ) ), 'extra' => $extra ), false );
+		} elseif ( 'modules' === $tab ) {
+			$types = isset( $in['rev_types'] ) && is_array( $in['rev_types'] ) ? array_values( array_intersect( array_map( 'sanitize_key', $in['rev_types'] ), SSAI_Admin::post_types() ) ) : array();
+			update_option(
+				SSAI_Leads::OPT,
+				array(
+					'on'       => $on( 'leads_on' ),
+					'tel'      => $on( 'leads_tel' ),
+					'whatsapp' => $on( 'leads_whatsapp' ),
+					'telegram' => $on( 'leads_telegram' ),
+					'email'    => $on( 'leads_email' ),
+					'forms'    => $on( 'leads_forms' ),
+					'booking'  => isset( $in['leads_booking'] ) ? sanitize_textarea_field( $in['leads_booking'] ) : '',
+					'form_css' => isset( $in['leads_form_css'] ) ? sanitize_text_field( $in['leads_form_css'] ) : '',
+					'session'  => $on( 'leads_session' ),
+				),
+				false
+			);
+			update_option(
+				SSAI_Review::OPT,
+				array(
+					'on'        => $on( 'rev_on' ),
+					'types'     => $types,
+					'page_type' => isset( $in['rev_page_type'] ) && 'MedicalWebPage' === $in['rev_page_type'] ? 'MedicalWebPage' : 'WebPage',
+					'box'       => isset( $in['rev_box'] ) && in_array( $in['rev_box'], array( 'after', 'before', 'none' ), true ) ? $in['rev_box'] : 'after',
+					'label'     => isset( $in['rev_label'] ) && '' !== trim( $in['rev_label'] ) ? sanitize_text_field( $in['rev_label'] ) : 'بازبینی علمی',
+					'months'    => max( 1, min( 60, absint( isset( $in['rev_months'] ) ? $in['rev_months'] : 12 ) ) ),
+				),
+				false
+			);
 		} elseif ( 'brand' === $tab ) {
 			$color = isset( $in['color'] ) ? sanitize_hex_color( $in['color'] ) : '';
 			update_option(
@@ -261,6 +291,29 @@ class SSAI_More {
 			echo '<p><label><strong>' . esc_html( $label ) . '</strong><br><textarea name="s[extra][' . esc_attr( $k ) . ']" rows="2" class="large-text">' . esc_textarea( $v ) . '</textarea></label></p>';
 		}
 		echo '</td></tr>';
+	}
+
+	private static function tab_modules() {
+		$l = SSAI_Leads::settings();
+		$r = SSAI_Review::settings();
+		echo '<tr><td colspan="2"><p class="description">این بخش‌ها پیش‌فرض خاموش‌اند؛ هر کدام را که برای این سایت لازم است روشن کنید. با خاموش کردن، داده‌های قبلی پاک نمی‌شود.</p></td></tr>';
+		echo '<tr><th>تماس و نوبت</th><td>' . self::cb( 'leads_on', (bool) $l['on'], 'کلیک روی تلفن، واتس‌اپ، ایمیل، دکمه نوبت و فرم‌های ارسال‌شده شمرده شود (به تفکیک صفحه و منبع بازدید)' ); // phpcs:ignore
+		echo '<p class="description">بدون کوکی و بدون ذخیره IP؛ مدیران و نویسندگان سایت شمرده نمی‌شوند. گزارش: Smart SEO AI › تماس و نوبت.</p>';
+		echo '<p>' . self::cb( 'leads_tel', (bool) $l['tel'], 'تلفن (tel:)' ) . '&nbsp; ' . self::cb( 'leads_whatsapp', (bool) $l['whatsapp'], 'واتس‌اپ' ) . '&nbsp; ' . self::cb( 'leads_telegram', (bool) $l['telegram'], 'تلگرام' ) . '&nbsp; ' . self::cb( 'leads_email', (bool) $l['email'], 'ایمیل (mailto:)' ) . '&nbsp; ' . self::cb( 'leads_forms', (bool) $l['forms'], 'فرم‌های ارسال‌شده (Contact Form 7، المنتور، WPForms، Gravity Forms)' ) . '</p>'; // phpcs:ignore
+		echo '<p><label>دکمه یا صفحه نوبت/رزرو (هر خط یکی: بخشی از آدرس لینک مثل <code dir="ltr">/nobat</code> یا انتخابگر CSS مثل <code dir="ltr">.booking-btn</code>)<br><textarea name="s[leads_booking]" rows="3" class="large-text" dir="ltr">' . esc_textarea( $l['booking'] ) . '</textarea></label></p>';
+		echo '<p><label>فرم‌های دیگر (انتخابگر CSS؛ با ارسال شمرده می‌شوند، حتی اگر خطا بدهند) <input type="text" name="s[leads_form_css]" class="regular-text" dir="ltr" value="' . esc_attr( $l['form_css'] ) . '" placeholder="#my-form, .order-form"></label></p>';
+		echo '<p>' . self::cb( 'leads_session', (bool) $l['session'], 'به خاطر سپردن منبع بازدید تا وقتی تب باز است (sessionStorage)' ) . '<br><span class="description">دقیق‌تر است (اگر بازدیدکننده از گوگل آمده و در صفحه دوم تماس گرفته، باز «گوگل» حساب می‌شود)، ولی در بعضی کشورها (مثل اتحادیه اروپا) ذخیره هر چیزی در مرورگر ممکن است رضایت کاربر لازم داشته باشد. اگر مطمئن نیستید خاموش بگذارید.</span></p></td></tr>'; // phpcs:ignore
+		echo '<tr><th>بازبینی تخصصی (E-E-A-T)</th><td>' . self::cb( 'rev_on', (bool) $r['on'], 'برای صفحه‌ها «بازبینی‌شده توسط متخصص» و تاریخ بازبینی ثبت شود' ); // phpcs:ignore
+		echo '<p class="description">برای سایت‌های پزشکی، حقوقی و مالی. نام بازبین، عنوان و مدرکش روی صفحه و در Schema (reviewedBy، lastReviewed) می‌آید. بازبین‌ها کاربران وردپرس‌اند: در پروفایلشان «عنوان تخصصی» را پر کنید.</p><p>';
+		foreach ( SSAI_Admin::post_types() as $pt ) {
+			$obj = get_post_type_object( $pt );
+			echo '<label style="margin-left:12px"><input type="checkbox" name="s[rev_types][]" value="' . esc_attr( $pt ) . '" ' . checked( in_array( $pt, (array) $r['types'], true ), true, false ) . '> ' . esc_html( $obj ? $obj->labels->name : $pt ) . '</label>';
+		}
+		echo '</p><p><label>نوع صفحه در Schema <select name="s[rev_page_type]"><option value="WebPage" ' . selected( $r['page_type'], 'WebPage', false ) . '>WebPage (عمومی)</option><option value="MedicalWebPage" ' . selected( $r['page_type'], 'MedicalWebPage', false ) . '>MedicalWebPage (پزشکی و سلامت)</option></select></label></p>';
+		echo '<p><label>نمایش روی صفحه <select name="s[rev_box]"><option value="after" ' . selected( $r['box'], 'after', false ) . '>پایان متن</option><option value="before" ' . selected( $r['box'], 'before', false ) . '>ابتدای متن</option><option value="none" ' . selected( $r['box'], 'none', false ) . '>فقط با کد کوتاه [ssai_reviewed]</option></select></label>';
+		echo ' &nbsp;<label>برچسب <input type="text" name="s[rev_label]" value="' . esc_attr( $r['label'] ) . '" class="regular-text"></label></p>';
+		echo '<p><label>بازبینی دوباره بعد از <input type="number" name="s[rev_months]" min="1" max="60" value="' . esc_attr( $r['months'] ) . '" class="small-text"> ماه</label></p>';
+		echo '<p class="description">گوگل می‌خواهد Schema با چیزی که روی صفحه دیده می‌شود یکی باشد؛ اگر «فقط با کد کوتاه» را انتخاب کردید، کد کوتاه را در همه صفحه‌های بازبینی‌شده بگذارید.</p></td></tr>';
 	}
 
 	private static function tab_brand() {

@@ -205,6 +205,12 @@ class SSAI_Dashboard {
 		if ( $ahd && ! empty( $ahd['time'] ) && $ahd['time'] < time() - 30 * DAY_IN_SECONDS ) {
 			$a[] = array( 3, sprintf( 'داده Ahrefs %s روز پیش وارد شده؛ از Ahrefs › Bulk export خروجی تازه بگیرید و همه فایل‌ها را یک‌جا (یا ZIP) وارد کنید.', number_format_i18n( floor( ( time() - $ahd['time'] ) / DAY_IN_SECONDS ) ) ), SSAI_Site::url( array( 'tab' => 'ahrefs' ) ), 'وارد کردن' );
 		}
+		if ( class_exists( 'SSAI_Review' ) && SSAI_Review::on() ) {
+			$rs = SSAI_Review::status();
+			if ( $rs['overdue'] ) {
+				$a[] = array( 3, sprintf( '%s صفحه بیش از %s ماه است بازبینی تخصصی نشده‌اند.', number_format_i18n( count( $rs['overdue'] ) ), number_format_i18n( SSAI_Review::settings()['months'] ) ), admin_url( 'admin.php?page=' . SSAI_Review::SLUG ), 'فهرست' );
+			}
+		}
 		if ( class_exists( 'SSAI_Bing' ) && SSAI_Bing::connected() && SSAI_Bing::sudden_growth() ) {
 			$a[] = array( 2, 'دامنه‌های لینک‌دهنده (بینگ) در حدود یک ماه بیش از ۳ برابر شده‌اند؛ اگر لینک‌سازی نکرده‌اید، احتمال لینک اسپم خودکار.', admin_url( 'admin.php?page=' . SSAI_Bing::SLUG . '#ssai-bing-links' ), 'بررسی' );
 		}
