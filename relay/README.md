@@ -109,6 +109,7 @@ return array(
 | `request time is missing or too far…` | ساعت یکی از دو سرور اشتباه است. |
 | `this key may not read property …` | آن ویژگی در `sites` همین کلید نیست؛ نام را دقیقاً مثل سرچ کنسول بنویسید. |
 | `Google token request failed` | فایل JSON نادرست است، یا سرور واسط به گوگل دسترسی ندارد. |
+| `Request had insufficient authentication scopes` (403) / `Search Console access was not granted` | در صفحه اجازه‌های گوگل تیک «View Search Console data for your verified sites» زده نشده. صفحه واسط را باز کنید، «Sign in with Google again» را بزنید و این تیک را حتماً بزنید. نسخه ۱.۱.۲ به بعد همان لحظه ورود این را تشخیص می‌دهد. |
 | `not signed in to Google yet` / `sign in again` | روش ب: صفحه واسط را باز کنید و دوباره با گوگل وارد شوید. اگر هر ۷ روز تکرار می‌شود، برنامه OAuth هنوز در حالت Testing است؛ Publish کنید. |
 | `redirect_uri_mismatch` (صفحه گوگل) | آدرس واسط با اسلش آخر را دقیقاً در Authorized redirect URIs کلاینت OAuth بگذارید. |
 | `Too many wrong passwords` | ۱۵ دقیقه صبر کنید؛ رمز همان `admin_password` در config.php است. |

@@ -38,7 +38,11 @@ $GLOBALS['ssai_relay_http_mock'] = function ( $m, $url, $body, $h ) {
 		parse_str( $body, $f );
 		if ( 'authorization_code' === $f['grant_type'] ) {
 			$idt = 'x.' . rtrim( strtr( base64_encode( json_encode( array( 'email' => 'owner@gmail.com' ) ) ), '+/', '-_' ), '=' ) . '.y';
-			return array( 'status' => 200, 'body' => json_encode( array( 'access_token' => 'A1', 'refresh_token' => 'R1', 'expires_in' => 3600, 'id_token' => $idt ) ), 'error' => '' );
+			$tok = array( 'access_token' => 'A1', 'refresh_token' => 'R1', 'expires_in' => 3600, 'id_token' => $idt );
+			if ( ! empty( $GLOBALS['ssai_relay_scope_only_email'] ) ) {
+				$tok['scope'] = 'openid https://www.googleapis.com/auth/userinfo.email';
+			}
+			return array( 'status' => 200, 'body' => json_encode( $tok ), 'error' => '' );
 		}
 		if ( 'refresh_token' === $f['grant_type'] && 'R1' === $f['refresh_token'] && 'ok' === $GLOBALS['go']['grant'] ) {
 			return array( 'status' => 200, 'body' => '{"access_token":"A2","expires_in":3600}', 'error' => '' );
@@ -76,6 +80,12 @@ $r = ssai_relay_oauth_action( $cfg, 'connect', 'correct horse battery' );
 $ok = ssai_relay_oauth_callback( $cfg, $r['state'], 'CODE', '', $r['state'] );
 ok( empty( $ok['error'] ) && false !== strpos( $ok['msg'], 'owner@gmail.com' ), 'oauth: callback stores the sign-in' );
 $again = ssai_relay_oauth_callback( $cfg, $r['state'], 'CODE', '', $r['state'] );
+// Granular consent: Search Console box unticked -> refused.
+$GLOBALS['ssai_relay_scope_only_email'] = true;
+$r2 = ssai_relay_oauth_action( $cfg, 'connect', 'correct horse battery' );
+$ns = ssai_relay_oauth_callback( $cfg, $r2['state'], 'CODE', '', $r2['state'] );
+ok( ! empty( $ns['error'] ) && false !== strpos( $ns['msg'], 'Search Console' ), 'oauth: sign-in without the Search Console scope is refused' );
+$GLOBALS['ssai_relay_scope_only_email'] = false;
 ok( ! empty( $again['error'] ), 'oauth: state can be used once' );
 ok( false !== strpos( ssai_relay_home( $cfg ), 'owner@gmail.com' ), 'oauth: home page shows the account' );
 

@@ -104,6 +104,9 @@ class SSAI_GSC_Relay {
 		if ( false !== stripos( $msg, 'has expired or was revoked' ) ) {
 			return 'ورود گوگل در سرور واسط منقضی یا لغو شده است. آدرس سرور واسط (' . $url . ') را در مرورگر باز کنید و دوباره با گوگل وارد شوید. اگر این هر ۷ روز تکرار می‌شود، برنامه OAuth در Google Cloud هنوز در حالت Testing است: در Google Auth Platform › Audience آن را Publish (In production) کنید، بعد یک بار دوباره وارد شوید.';
 		}
+		if ( false !== stripos( $msg, 'insufficient authentication scopes' ) || false !== stripos( $msg, 'Search Console access was not granted' ) ) {
+			return 'ورود گوگل در سرور واسط اجازه خواندن سرچ کنسول را ندارد. آدرس سرور واسط (' . $url . ') را باز کنید، «Sign in with Google again» را بزنید و در صفحه اجازه‌های گوگل تیک «View Search Console data for your verified sites» را حتماً بزنید (گوگل اجازه می‌دهد آن را برندارید). اگر سرور واسط را به نسخه ۱.۱.۲ به‌روز کنید، همان لحظه ورود این را تشخیص می‌دهد.';
+		}
 		if ( false !== stripos( $msg, 'not signed in to Google yet' ) ) {
 			return 'سرور واسط هنوز به گوگل وارد نشده است. آدرس سرور واسط (' . $url . ') را در مرورگر باز کنید و با گوگل وارد شوید.';
 		}

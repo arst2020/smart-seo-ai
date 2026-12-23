@@ -12,7 +12,7 @@
  * @package SmartSEOAI\Relay
  */
 
-define( 'SSAI_RELAY_VERSION', '1.1.1' );
+define( 'SSAI_RELAY_VERSION', '1.1.2' );
 define( 'SSAI_RELAY_SCOPE', 'https://www.googleapis.com/auth/webmasters.readonly' );
 define( 'SSAI_RELAY_TOKEN', 'https://oauth2.googleapis.com/token' );
 define( 'SSAI_RELAY_API', 'https://www.googleapis.com/webmasters/v3' );
@@ -284,6 +284,10 @@ function ssai_relay_oauth_callback( $cfg, $state, $code, $error, $cookie ) {
 	$d = json_decode( $r['body'], true );
 	if ( 200 !== $r['status'] || empty( $d['access_token'] ) ) {
 		return array( 'msg' => 'Google sign-in failed (' . $r['status'] . '): ' . ssai_relay_gmsg( $d, $r ), 'error' => true );
+	}
+	// Google lets the user untick a permission on the consent screen (granular consent).
+	if ( isset( $d['scope'] ) && false === strpos( ' ' . $d['scope'] . ' ', ' ' . SSAI_RELAY_SCOPE . ' ' ) ) {
+		return array( 'msg' => 'Search Console access was not granted: on Google\'s consent screen tick the box "View Search Console data for your verified sites", then sign in again.', 'error' => true );
 	}
 	if ( empty( $d['refresh_token'] ) ) {
 		return array( 'msg' => 'Google returned no refresh token. Remove this app at myaccount.google.com/permissions and sign in again.', 'error' => true );
