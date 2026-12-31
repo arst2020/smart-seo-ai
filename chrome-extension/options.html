@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Smart SEO AI — سایت‌ها</title>
+<style>
+body{font:14px/1.8 Vazirmatn,Tahoma,system-ui,sans-serif;max-width:760px;margin:30px auto;padding:0 16px;color:#1f2937;background:#f8fafc}
+h1{font-size:20px;color:#4338ca}
+.card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.06);padding:16px 18px;margin:14px 0}
+label{display:block;margin:8px 0 2px;font-weight:600}
+input{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+input[dir=ltr]{text-align:left}
+button{background:#4f46e5;color:#fff;border:0;border-radius:8px;padding:7px 14px;font:inherit;cursor:pointer;margin-top:10px}
+button.sec{background:#e0e7ff;color:#3730a3}
+button.del{background:#fee2e2;color:#991b1b}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px;border-bottom:1px solid #e5e7eb;text-align:right}
+.ok{color:#166534}.err{color:#b91c1c}
+.help{color:#64748b;font-size:13px}
+ol.help{padding-right:18px}
+</style>
+</head>
+<body>
+<h1>Smart SEO AI برای سرچ کنسول</h1>
+<p class="help">افزونه کنار جدول‌های سرچ کنسول برچسب «نزدیک صفحه اول»، «CTR کم» و «چند صفحه» می‌گذارد و برای هر صفحه امتیاز، تماس و Analytics را از افزونه وردپرسی Smart SEO AI همان سایت نشان می‌دهد. هیچ داده‌ای جز به سایت‌های خودتان فرستاده نمی‌شود و افزونه مستقیم به گوگل وصل نمی‌شود.</p>
+
+<div class="card">
+<h2 style="font-size:16px;margin:0">سایت‌ها</h2>
+<table id="list"><thead><tr><th>سایت</th><th>کاربر</th><th>وضعیت</th><th></th></tr></thead><tbody></tbody></table>
+<p id="empty" class="help">هنوز سایتی اضافه نشده.</p>
+</div>
+
+<div class="card">
+<h2 style="font-size:16px;margin:0">افزودن سایت</h2>
+<label for="url">آدرس سایت وردپرس</label>
+<input id="url" dir="ltr" placeholder="https://www.example.com">
+<label for="user">نام کاربری وردپرس</label>
+<input id="user" dir="ltr" autocomplete="off">
+<label for="pass">Application Password</label>
+<input id="pass" dir="ltr" autocomplete="off" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx">
+<button id="add">آزمایش و ذخیره</button>
+<p id="msg"></p>
+<ol class="help">
+<li>در وردپرس: کاربران › نمایه شما › بخش «Application Passwords»، یک نام (مثلاً Chrome) بنویسید و «افزودن» را بزنید؛ رمز ساخته‌شده را این‌جا بچسبانید. (رمز اصلی حساب را وارد نکنید.)</li>
+<li>کاربر باید به گزارش‌های Smart SEO AI دسترسی داشته باشد (مدیر، یا نقشی که در «تنظیمات بیشتر › نقش‌ها» دسترسی گزارش دارد).</li>
+<li>Smart SEO AI روی سایت باید نسخه 3.8.0 یا بالاتر باشد و سرچ کنسول در آن وصل باشد.</li>
+<li>Chrome یک بار اجازه دسترسی افزونه به آن سایت را می‌پرسد؛ «Allow» را بزنید.</li>
+</ol>
+<p class="help">رمز فقط روی همین مرورگر (بدون همگام‌سازی) ذخیره می‌شود. برای قطع دسترسی کافی است Application Password را در وردپرس حذف کنید.</p>
+</div>
+<script src="options.js"></script>
+</body>
+</html>
