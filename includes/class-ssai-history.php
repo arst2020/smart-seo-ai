@@ -44,6 +44,12 @@ class SSAI_History {
 			'bing_rd'     => array( 'دامنه‌های لینک‌دهنده (Bing، نمونه)', 'int', false, '#14b8a6' ),
 			'bing_clicks' => array( 'کلیک روزانه از بینگ', 'int', false, '#0e7490' ),
 			'bing_impr'   => array( 'نمایش روزانه در بینگ', 'int', false, '#67e8f9' ),
+			'ga_sessions' => array( 'بازدید روزانه (Analytics)', 'int', false, '#f59e0b' ),
+			'ga_organic'  => array( 'بازدید از جستجو (Analytics)', 'int', false, '#ea580c' ),
+			'ga_engaged'  => array( 'نرخ درگیری بازدید از جستجو ٪ (Analytics)', 'int', false, '#c2410c' ),
+			'ga_key'      => array( 'رویداد کلیدی (Analytics)', 'int', false, '#9333ea' ),
+			'ga_key_org'  => array( 'رویداد کلیدی از جستجو (Analytics)', 'int', false, '#7e22ce' ),
+			'ga_revenue'  => array( 'درآمد (Analytics)', 'dec', false, '#ca8a04' ),
 			'changes'  => array( 'تغییرات اعمال‌شده با افزونه', 'int', false, '#94a3b8' ),
 		);
 	}

@@ -73,6 +73,7 @@ require_once SSAI_DIR . 'includes/class-ssai-weekly.php';
 require_once SSAI_DIR . 'includes/class-ssai-topics.php';
 require_once SSAI_DIR . 'includes/class-ssai-bing.php';
 require_once SSAI_DIR . 'includes/class-ssai-leads.php';
+require_once SSAI_DIR . 'includes/class-ssai-ga4.php';
 require_once SSAI_DIR . 'includes/class-ssai-review.php';
 require_once SSAI_DIR . 'includes/class-ssai-more.php';
 require_once SSAI_DIR . 'includes/class-ssai-schema-bulk.php';
@@ -138,6 +139,7 @@ add_action(
 		SSAI_Topics::init();
 		SSAI_Bing::init();
 		SSAI_Leads::init();
+		SSAI_GA4::init();
 		SSAI_Review::init();
 		SSAI_More::init();
 		SSAI_Schema_Bulk::init();

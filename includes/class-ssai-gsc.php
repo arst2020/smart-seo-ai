@@ -14,6 +14,7 @@ class SSAI_GSC {
 
 	const OPTION = 'ssai_gsc';
 	const SCOPE  = 'https://www.googleapis.com/auth/webmasters.readonly';
+	const GA_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
 	const TOKEN  = 'https://oauth2.googleapis.com/token';
 	const API    = 'https://www.googleapis.com/webmasters/v3';
 	const INSPECT = 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect';
@@ -127,7 +128,8 @@ class SSAI_GSC {
 			if ( ! is_array( $sa ) || empty( $sa['client_email'] ) || empty( $sa['private_key'] ) ) {
 				return new WP_Error( 'ssai_gsc_json', 'فایل JSON حساب سرویس وارد نشده یا ناقص است.' );
 			}
-			$jwt = self::service_jwt( $sa );
+			// Analytics too, for the optional GA4 section; the key gets no access until it is added in Analytics.
+			$jwt = self::service_jwt( $sa, self::SCOPE . ' ' . self::GA_SCOPE );
 			if ( is_wp_error( $jwt ) ) {
 				return $jwt;
 			}
@@ -189,6 +191,11 @@ class SSAI_GSC {
 			$msg .= ' — مطمئن شوید ایمیل حساب سرویس (یا حساب گوگل شما) در Search Console به این ویژگی دسترسی دارد و «Google Search Console API» در پروژه Google Cloud فعال است.';
 		}
 		return new WP_Error( 'ssai_gsc_api', 'خطای گوگل (' . $code . '): ' . $msg, array( 'status' => $code ) );
+	}
+
+	/** One request to a Google API with this site's own credentials (no relay). */
+	public static function google( $method, $url, $body = null ) {
+		return self::direct( $method, $url, $body );
 	}
 
 	private static function direct( $method, $url, $body = null ) {
@@ -707,7 +714,7 @@ class SSAI_GSC {
 					'client_id'     => rawurlencode( $o['client_id'] ),
 					'redirect_uri'  => rawurlencode( self::redirect_uri() ),
 					'response_type' => 'code',
-					'scope'         => rawurlencode( self::SCOPE ),
+					'scope'         => rawurlencode( self::SCOPE . ( class_exists( 'SSAI_GA4' ) && SSAI_GA4::on() ? ' ' . self::GA_SCOPE : '' ) ),
 					'access_type'   => 'offline',
 					'prompt'        => 'consent',
 					'state'         => $state,

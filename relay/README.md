@@ -92,6 +92,16 @@ return array(
 
 اگر اتصال مستقیم هم تنظیم شده باشد، همان اول استفاده می‌شود و واسط فقط وقتی به کار می‌آید که اتصال مستقیم خطا بدهد. اگر تنظیم نشده باشد، همه داده از واسط می‌آید.
 
+## Google Analytics 4 (نسخه ۱.۲.۰ به بعد، اختیاری)
+
+اگر بخش اختیاری «Google Analytics 4» افزونه را روشن کرده‌اید، همین سرور واسط داده Analytics را هم می‌خواند (فقط خواندنی، `analytics.readonly`).
+
+1. فایل `index.php` را با نسخه ۱.۲.۰ عوض کنید (`config.php` و پوشه `data` دست نمی‌خورند).
+2. در Google Cloud همان پروژه: APIs & Services › Library › «Google Analytics Data API» و «Google Analytics Admin API» را فعال کنید.
+3. روش الف (حساب سرویس): ایمیل حساب سرویس را در Google Analytics › Admin › Property access management با نقش Viewer اضافه کنید.
+   روش ب (ورود با گوگل): صفحه واسط را باز کنید، «Sign in with Google again» را بزنید و تیک «See and download your Google Analytics data» را هم بزنید.
+4. (اختیاری) برای محدود کردن هر کلید به ویژگی‌های مشخص Analytics، در `clients` بنویسید: `'ga' => array( 'properties/123456789' )`. خالی یعنی همه ویژگی‌هایی که حساب گوگل می‌بیند.
+
 ## نگهداری و امنیت
 
 - `config.php` و پوشه `data` را عمومی نکنید. فایل `.htaccess` همراه برنامه روی Apache/LiteSpeed دسترسی به آن‌ها را می‌بندد. پرونده‌های `data` هم PHP هستند و با باز شدن در مرورگر چیزی نشان نمی‌دهند. روی Nginx این را به تنظیمات سایت اضافه کنید:
@@ -113,5 +123,7 @@ return array(
 | `not signed in to Google yet` / `sign in again` | روش ب: صفحه واسط را باز کنید و دوباره با گوگل وارد شوید. اگر هر ۷ روز تکرار می‌شود، برنامه OAuth هنوز در حالت Testing است؛ Publish کنید. |
 | `redirect_uri_mismatch` (صفحه گوگل) | آدرس واسط با اسلش آخر را دقیقاً در Authorized redirect URIs کلاینت OAuth بگذارید. |
 | `Too many wrong passwords` | ۱۵ دقیقه صبر کنید؛ رمز همان `admin_password` در config.php است. |
+| `unknown operation` (در بخش Analytics افزونه) | سرور واسط قدیمی‌تر از ۱.۲.۰ است؛ `index.php` را به‌روز کنید. |
+| `sufficient permissions` (Analytics) | حساب سرویس یا حساب گوگل به آن ویژگی Analytics دسترسی Viewer ندارد. |
 | `Google error (403)` | ایمیل حساب سرویس در سرچ کنسول اضافه نشده یا API فعال نیست. |
 | `پاسخ معتبری نداد` در افزونه | آدرس اشتباه است یا PHP روی ساب‌دامین اجرا نمی‌شود؛ آدرس را در مرورگر باز کنید. |

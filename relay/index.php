@@ -6,14 +6,18 @@
  * It holds the Google service-account key, answers signed requests from Smart SEO AI sites,
  * and keeps the last good answer of every request so a short Google outage does not empty reports.
  *
- * Only three read-only operations exist: list properties, Search Analytics query, URL inspection.
+ * Only read-only operations exist: list properties, Search Analytics query, URL inspection, and (from 1.2.0)
+ * Google Analytics 4: list properties and run a report.
  * It is not a general proxy: no other Google address can be reached through it.
  *
  * @package SmartSEOAI\Relay
  */
 
-define( 'SSAI_RELAY_VERSION', '1.1.2' );
+define( 'SSAI_RELAY_VERSION', '1.2.0' );
 define( 'SSAI_RELAY_SCOPE', 'https://www.googleapis.com/auth/webmasters.readonly' );
+define( 'SSAI_RELAY_GA_SCOPE', 'https://www.googleapis.com/auth/analytics.readonly' );
+define( 'SSAI_RELAY_GA_ADMIN', 'https://analyticsadmin.googleapis.com/v1beta/accountSummaries' );
+define( 'SSAI_RELAY_GA_DATA', 'https://analyticsdata.googleapis.com/v1beta/' );
 define( 'SSAI_RELAY_TOKEN', 'https://oauth2.googleapis.com/token' );
 define( 'SSAI_RELAY_API', 'https://www.googleapis.com/webmasters/v3' );
 define( 'SSAI_RELAY_INSPECT', 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect' );
@@ -155,6 +159,8 @@ function ssai_relay_config( $file = null ) {
 				'name'  => (string) $name,
 				'key'   => (string) $c['key'],
 				'sites' => isset( $c['sites'] ) ? array_values( (array) $c['sites'] ) : array(),
+				// Google Analytics 4 properties this site may read, e.g. 'properties/123456789'. Empty: every property.
+				'ga'    => isset( $c['ga'] ) ? array_values( array_map( 'ssai_relay_ga_id', (array) $c['ga'] ) ) : array(),
 			);
 		}
 	}
@@ -196,6 +202,7 @@ function ssai_relay_home( $cfg, $msg = '', $is_error = false ) {
 		if ( $t && ! empty( $t['refresh'] ) ) {
 			$body = '<p>✓ <strong>Ready.</strong> Google access: signed in as <code>' . ssai_relay_h( $t['email'] ? $t['email'] : 'Google account' ) . '</code> since ' . gmdate( 'Y-m-d', (int) $t['at'] ) . ' (UTC). This address is the relay URL for Smart SEO AI.</p>'
 				. ( ! empty( $t['error'] ) ? '<p style="color:#b32d2e">Last Google error: ' . ssai_relay_h( $t['error'] ) . ' — sign in again.</p>' : '' )
+				. ( empty( $t['ga'] ) ? '<p style="color:#555">Google Analytics 4: not allowed by this sign-in (needed only for the plugin\'s optional GA4 section). To allow it, sign in again and tick "See and download your Google Analytics data".</p>' : '' )
 				. '<details><summary>Sign in again / disconnect</summary>' . $form( 'connect', 'Sign in with Google again' ) . $form( 'disconnect', 'Disconnect' ) . '</details>';
 		} else {
 			$body = '<p><strong>Not connected to Google yet.</strong> Sign in with the Google account that has access to your Search Console properties. Access is read-only.</p>' . $form( 'connect', 'Sign in with Google' );
@@ -249,7 +256,7 @@ function ssai_relay_oauth_action( $cfg, $action, $password ) {
 		'client_id'     => $cfg['oauth']['client_id'],
 		'redirect_uri'  => ssai_relay_self_url( $cfg ),
 		'response_type' => 'code',
-		'scope'         => SSAI_RELAY_SCOPE . ' openid email',
+		'scope'         => SSAI_RELAY_SCOPE . ' ' . SSAI_RELAY_GA_SCOPE . ' openid email',
 		'access_type'   => 'offline',
 		'prompt'        => 'consent',
 		'state'         => $state,
@@ -298,9 +305,10 @@ function ssai_relay_oauth_callback( $cfg, $state, $code, $error, $cookie ) {
 		$claim = isset( $p[1] ) ? json_decode( base64_decode( strtr( $p[1], '-_', '+/' ) ), true ) : null;
 		$email = is_array( $claim ) && isset( $claim['email'] ) ? (string) $claim['email'] : '';
 	}
-	ssai_relay_store_put( $cfg, 'oauth', array( 'refresh' => $d['refresh_token'], 'email' => $email, 'at' => time(), 'error' => '' ) );
+	$ga = ! isset( $d['scope'] ) || false !== strpos( ' ' . $d['scope'] . ' ', ' ' . SSAI_RELAY_GA_SCOPE . ' ' );
+	ssai_relay_store_put( $cfg, 'oauth', array( 'refresh' => $d['refresh_token'], 'email' => $email, 'at' => time(), 'error' => '', 'ga' => $ga ) );
 	ssai_relay_store_put( $cfg, 'token', array( 'tok' => $d['access_token'], 'by' => 'oauth', 'exp' => time() + (int) ( isset( $d['expires_in'] ) ? $d['expires_in'] : 3600 ) ) );
-	return array( 'msg' => 'Connected to Google' . ( $email ? ' as ' . $email : '' ) . '. The relay is ready.', 'error' => false );
+	return array( 'msg' => 'Connected to Google' . ( $email ? ' as ' . $email : '' ) . '. The relay is ready.' . ( $ga ? '' : ' Google Analytics was not allowed (only needed for the plugin\'s optional GA4 section; to add it, sign in again and tick "See and download your Google Analytics data").' ), 'error' => false );
 }
 
 /* ------------------------------------------------------------------ Request handling */
@@ -329,6 +337,7 @@ function ssai_relay_handle( $cfg, $raw, $time, $sig, $now = null ) {
 	if ( ! $client ) {
 		return array( 401, array( 'ok' => false, 'error' => 'bad signature (relay key does not match)', 'code' => 'bad_key' ) );
 	}
+	$client += array( 'sites' => array(), 'ga' => array() );
 	$req = json_decode( $raw, true );
 	if ( ! is_array( $req ) || empty( $req['op'] ) ) {
 		return array( 400, array( 'ok' => false, 'error' => 'bad request' ) );
@@ -343,7 +352,7 @@ function ssai_relay_handle( $cfg, $raw, $time, $sig, $now = null ) {
 			if ( is_array( $t ) && isset( $t['error'] ) ) {
 				return array( 502, array( 'ok' => false, 'error' => $t['error'] ) );
 			}
-			return array( 200, array( 'ok' => true, 'data' => array( 'version' => SSAI_RELAY_VERSION, 'account' => ssai_relay_account( $cfg ), 'client' => $client['name'], 'sites' => $client['sites'] ) ) );
+			return array( 200, array( 'ok' => true, 'data' => array( 'version' => SSAI_RELAY_VERSION, 'account' => ssai_relay_account( $cfg ), 'client' => $client['name'], 'sites' => $client['sites'], 'ga' => $client['ga'] ) ) );
 
 		case 'sites':
 			$r = ssai_relay_cached( $cfg, 'GET', SSAI_RELAY_API . '/sites', null, 'sites' );
@@ -371,8 +380,36 @@ function ssai_relay_handle( $cfg, $raw, $time, $sig, $now = null ) {
 				return array( 403, array( 'ok' => false, 'error' => 'this key may not inspect property ' . $site ) );
 			}
 			return ssai_relay_cached( $cfg, 'POST', SSAI_RELAY_INSPECT, $body, 'i|' . $site );
+
+		case 'ga_properties':
+			$r = ssai_relay_cached( $cfg, 'GET', SSAI_RELAY_GA_ADMIN . '?pageSize=200', null, 'ga' );
+			if ( $r[1]['ok'] && $client['ga'] && isset( $r[1]['data']['accountSummaries'] ) ) {
+				foreach ( $r[1]['data']['accountSummaries'] as $i => $a ) {
+					$r[1]['data']['accountSummaries'][ $i ]['propertySummaries'] = array_values(
+						array_filter(
+							isset( $a['propertySummaries'] ) ? $a['propertySummaries'] : array(),
+							function ( $p ) use ( $client ) {
+								return in_array( $p['property'], $client['ga'], true );
+							}
+						)
+					);
+				}
+			}
+			return $r;
+
+		case 'ga_report':
+			$prop = ssai_relay_ga_id( $site );
+			if ( '' === $prop || ( $client['ga'] && ! in_array( $prop, $client['ga'], true ) ) ) {
+				return array( 403, array( 'ok' => false, 'error' => 'this key may not read Analytics property ' . $site ) );
+			}
+			return ssai_relay_cached( $cfg, 'POST', SSAI_RELAY_GA_DATA . $prop . ':runReport', $body, 'g|' . $prop );
 	}
 	return array( 400, array( 'ok' => false, 'error' => 'unknown operation' ) );
+}
+
+/** "properties/123", "123" or anything else → "properties/123" ('' when it is not a property id). */
+function ssai_relay_ga_id( $p ) {
+	return preg_match( '/^(?:properties\/)?(\d{3,20})$/', trim( (string) $p ), $m ) ? 'properties/' . $m[1] : '';
 }
 
 function ssai_relay_account( $cfg ) {
@@ -414,7 +451,7 @@ function ssai_relay_cached( $cfg, $method, $url, $body, $scope ) {
 /** @return string|array access token, or [ 'error' => message ] */
 function ssai_relay_token( $cfg ) {
 	$t = ssai_relay_store_get( $cfg, 'token' );
-	if ( $t && ! empty( $t['tok'] ) && $t['exp'] > time() + 60 && ( ! isset( $t['by'] ) || $t['by'] === $cfg['auth'] ) ) {
+	if ( $t && ! empty( $t['tok'] ) && $t['exp'] > time() + 60 && ( ! isset( $t['by'] ) || $t['by'] === $cfg['auth'] ) && ( 'service' !== $cfg['auth'] || ! empty( $t['v'] ) ) ) {
 		return $t['tok'];
 	}
 	if ( 'oauth' === $cfg['auth'] ) {
@@ -425,7 +462,7 @@ function ssai_relay_token( $cfg ) {
 		return rtrim( strtr( base64_encode( $s ), '+/', '-_' ), '=' );
 	};
 	$now = time();
-	$jwt = $b64( json_encode( array( 'alg' => 'RS256', 'typ' => 'JWT' ) ) ) . '.' . $b64( json_encode( array( 'iss' => $sa['client_email'], 'scope' => SSAI_RELAY_SCOPE, 'aud' => SSAI_RELAY_TOKEN, 'iat' => $now, 'exp' => $now + 3600 ) ) );
+	$jwt = $b64( json_encode( array( 'alg' => 'RS256', 'typ' => 'JWT' ) ) ) . '.' . $b64( json_encode( array( 'iss' => $sa['client_email'], 'scope' => SSAI_RELAY_SCOPE . ' ' . SSAI_RELAY_GA_SCOPE, 'aud' => SSAI_RELAY_TOKEN, 'iat' => $now, 'exp' => $now + 3600 ) ) );
 	$pk  = openssl_pkey_get_private( $sa['private_key'] );
 	$sig = '';
 	if ( ! $pk || ! openssl_sign( $jwt, $sig, $pk, OPENSSL_ALGO_SHA256 ) ) {
@@ -436,7 +473,7 @@ function ssai_relay_token( $cfg ) {
 	if ( 200 !== $r['status'] || empty( $d['access_token'] ) ) {
 		return array( 'error' => 'Google token request failed (' . $r['status'] . '): ' . ssai_relay_gmsg( $d, $r ) );
 	}
-	ssai_relay_store_put( $cfg, 'token', array( 'tok' => $d['access_token'], 'by' => 'service', 'exp' => $now + (int) ( isset( $d['expires_in'] ) ? $d['expires_in'] : 3600 ) ) );
+	ssai_relay_store_put( $cfg, 'token', array( 'tok' => $d['access_token'], 'by' => 'service', 'v' => 2, 'exp' => $now + (int) ( isset( $d['expires_in'] ) ? $d['expires_in'] : 3600 ) ) );
 	return $d['access_token'];
 }
 

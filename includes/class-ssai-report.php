@@ -275,6 +275,7 @@ class SSAI_Report {
 			<?php self::render_health( $post_id, $url ); ?>
 
 			<?php self::render_gsc( $post_id, $url, $d, $force ); ?>
+			<?php if ( class_exists( 'SSAI_GA4' ) ) { SSAI_GA4::page_box( $url ); } ?>
 
 			<?php SSAI_Schema_Builder::render( $post_id ); ?>
 

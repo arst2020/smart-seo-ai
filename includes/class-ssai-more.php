@@ -139,6 +139,12 @@ class SSAI_More {
 				),
 				false
 			);
+			$ga = SSAI_GA4::settings();
+			if ( $on( 'ga_on' ) && ! $ga['on'] ) {
+				delete_transient( 'ssai_gsc_token' ); // A new token that also carries the Analytics permission.
+			}
+			$ga['on'] = $on( 'ga_on' );
+			update_option( SSAI_GA4::OPT, $ga, false );
 			update_option(
 				SSAI_Review::OPT,
 				array(
@@ -303,6 +309,9 @@ class SSAI_More {
 		echo '<p><label>دکمه یا صفحه نوبت/رزرو (هر خط یکی: بخشی از آدرس لینک مثل <code dir="ltr">/nobat</code> یا انتخابگر CSS مثل <code dir="ltr">.booking-btn</code>)<br><textarea name="s[leads_booking]" rows="3" class="large-text" dir="ltr">' . esc_textarea( $l['booking'] ) . '</textarea></label></p>';
 		echo '<p><label>فرم‌های دیگر (انتخابگر CSS؛ با ارسال شمرده می‌شوند، حتی اگر خطا بدهند) <input type="text" name="s[leads_form_css]" class="regular-text" dir="ltr" value="' . esc_attr( $l['form_css'] ) . '" placeholder="#my-form, .order-form"></label></p>';
 		echo '<p>' . self::cb( 'leads_session', (bool) $l['session'], 'به خاطر سپردن منبع بازدید تا وقتی تب باز است (sessionStorage)' ) . '<br><span class="description">دقیق‌تر است (اگر بازدیدکننده از گوگل آمده و در صفحه دوم تماس گرفته، باز «گوگل» حساب می‌شود)، ولی در بعضی کشورها (مثل اتحادیه اروپا) ذخیره هر چیزی در مرورگر ممکن است رضایت کاربر لازم داشته باشد. اگر مطمئن نیستید خاموش بگذارید.</span></p></td></tr>'; // phpcs:ignore
+		$g = SSAI_GA4::settings();
+		echo '<tr><th>Google Analytics 4</th><td>' . self::cb( 'ga_on', (bool) $g['on'], 'بازدید، درگیری کاربر، رویدادهای کلیدی و درآمد هر صفحه از Analytics، کنار سرچ کنسول' ); // phpcs:ignore
+		echo '<p class="description">از همان اتصال گوگلِ سرچ کنسول استفاده می‌کند (فقط خواندنی). حساب سرویس: ایمیلش را در Analytics با نقش Viewer اضافه کنید. ورود با گوگل: بعد از روشن کردن یک بار دیگر «اتصال به حساب گوگل» را بزنید. سرور واسط: نسخه ۱.۲.۰ لازم است و یک بار ورود دوباره. در Google Cloud «Google Analytics Data API» و «Google Analytics Admin API» را فعال کنید. گزارش: Smart SEO AI › Google Analytics 4.</p></td></tr>';
 		echo '<tr><th>بازبینی تخصصی (E-E-A-T)</th><td>' . self::cb( 'rev_on', (bool) $r['on'], 'برای صفحه‌ها «بازبینی‌شده توسط متخصص» و تاریخ بازبینی ثبت شود' ); // phpcs:ignore
 		echo '<p class="description">برای سایت‌های پزشکی، حقوقی و مالی. نام بازبین، عنوان و مدرکش روی صفحه و در Schema (reviewedBy، lastReviewed) می‌آید. بازبین‌ها کاربران وردپرس‌اند: در پروفایلشان «عنوان تخصصی» را پر کنید.</p><p>';
 		foreach ( SSAI_Admin::post_types() as $pt ) {

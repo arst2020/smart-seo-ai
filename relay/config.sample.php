@@ -29,10 +29,13 @@ return array(
 	//         The same key goes into the plugin: Smart SEO AI › سرچ کنسول › سرور واسط.
 	// sites : the Search Console properties this site may read, exactly as Search Console names them,
 	//         e.g. 'sc-domain:example.com' or 'https://www.example.com/'. Leave empty to allow every property.
+	// ga    : (optional) Google Analytics 4 properties this site may read, e.g. 'properties/123456789'.
+	//         Leave out or empty to allow every property the Google account can see.
 	'clients'         => array(
 		'my-site' => array(
 			'key'   => 'PUT-A-RANDOM-KEY-OF-AT-LEAST-32-CHARACTERS-HERE',
 			'sites' => array( 'sc-domain:example.com' ),
+			'ga'    => array(),
 		),
 	),
 
