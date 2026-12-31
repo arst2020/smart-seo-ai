@@ -390,14 +390,23 @@
       const g = el('span', 'ssai-x-g', 'G'); g.title = `${u.title}\n${J.fa(u.date)}${u.end ? ' تا ' + J.fa(u.end) : ' (در حال اجرا)'}`;
       band.append(g); ovl.append(band);
     });
-    const byDay = {};
-    S.tl.changes.forEach((c) => { (byDay[c.date] = byDay[c.date] || []).push(c); });
-    Object.entries(byDay).forEach(([d, list]) => {
+    // Changes: days closer than ~30px are drawn as one marker (with the number of changes), so busy weeks stay readable.
+    const days = {};
+    S.tl.changes.forEach((c) => { (days[c.date] = days[c.date] || []).push(c); });
+    const groups = [];
+    Object.keys(days).sort().forEach((d) => {
       const x = X(d);
       if (x < 0 || x > sr.width) return;
-      const ln = el('div', 'ssai-x-chg'); ln.style.left = x + 'px';
-      const m = el('span', 'ssai-x-pen', '✎' + (list.length > 1 ? FA(list.length) : ''));
-      m.title = J.fa(d) + '\n' + list.slice(0, 8).map((c) => `${c.field}: ${c.title}`).join('\n');
+      const g = groups[groups.length - 1];
+      if (g && x - g.x1 < 30) { g.days.push(d); g.list.push(...days[d]); g.x1 = x; } else groups.push({ x0: x, x1: x, days: [d], list: [...days[d]] });
+    });
+    groups.forEach((g) => {
+      const ln = el('div', 'ssai-x-chg' + (g.days.length > 1 ? ' ssai-x-chgs' : ''));
+      ln.style.left = g.x0 + 'px';
+      if (g.days.length > 1) ln.style.width = Math.max(2, g.x1 - g.x0) + 'px';
+      const m = el('span', 'ssai-x-pen', '✎' + (g.list.length > 1 ? FA(g.list.length) : ''));
+      const when = g.days.length > 1 ? J.fa(g.days[0]) + ' تا ' + J.fa(g.days[g.days.length - 1]) : J.fa(g.days[0]);
+      m.title = when + ' — ' + FA(g.list.length) + ' تغییر\n' + g.list.slice(0, 10).map((c) => `${c.field}: ${c.title}`).join('\n') + (g.list.length > 10 ? '\n…' : '') + '\n(کلیک: فهرست کامل)';
       m.addEventListener('click', () => show('tl'));
       ln.append(m); ovl.append(ln);
     });
