@@ -41,12 +41,13 @@ async function call(site, path, opts = {}) {
     let j = null;
     try { j = await r.json(); } catch (e) { j = null; }
     if (r.ok && j) return { data: j };
-    if (r.status === 404 && url === tries[0]) { last = { error: 'not found' }; continue; }
+    if (r.status === 404 && url === tries[0] && !(j && j.code)) { last = { error: 'not found' }; continue; }
     const code = j && j.code ? j.code : '';
     let msg = j && j.message ? j.message : 'HTTP ' + r.status;
     if (r.status === 401 || code === 'incorrect_password' || code === 'invalid_username') msg = 'نام کاربری یا Application Password درست نیست.';
     else if (r.status === 403 || code === 'rest_forbidden') msg = 'این کاربر اجازه دیدن گزارش‌های Smart SEO AI را ندارد.';
-    else if (r.status === 404) msg = 'Smart SEO AI روی ' + base + ' پیدا نشد یا نسخه آن قدیمی است (3.8.0 یا بالاتر لازم است).';
+    else if (r.status === 404 && code === 'rest_no_route') msg = 'نسخه Smart SEO AI روی ' + base + ' قدیمی است؛ برای این امکان 3.9.0 یا بالاتر لازم است.';
+    else if (r.status === 404) msg = j && j.message ? j.message : 'Smart SEO AI روی ' + base + ' پیدا نشد (3.9.0 یا بالاتر لازم است).';
     return { error: msg, status: r.status };
   }
   return last && last.error !== 'not found' ? last : { error: 'Smart SEO AI روی ' + base + ' پیدا نشد (3.8.0 یا بالاتر لازم است).' };
@@ -68,11 +69,22 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     const site = await siteFor(msg.property);
     if (!site) return reply({ nosite: true });
     if (msg.type === 'hello') return reply(Object.assign(await cached('h|' + site.url, () => call(site, 'ext/hello')), { site: site.url }));
+    const iso = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : '');
     if (msg.type === 'insights') {
-      const days = Math.max(7, Math.min(480, parseInt(msg.days, 10) || 28));
-      if (msg.fresh) await chrome.storage.session.remove('i|' + site.url + '|' + days);
-      return reply(await cached('i|' + site.url + '|' + days, () => call(site, 'ext/insights?days=' + days)));
+      const from = iso(msg.from); const to = iso(msg.to);
+      const q = from && to ? 'from=' + from + '&to=' + to : 'days=' + Math.max(7, Math.min(480, parseInt(msg.days, 10) || 28));
+      const key = 'i|' + site.url + '|' + q;
+      if (msg.fresh) await chrome.storage.session.remove(key);
+      return reply(await cached(key, () => call(site, 'ext/insights?' + q)));
     }
+    if (msg.type === 'compare' || msg.type === 'timeline') {
+      const q = 'from=' + iso(msg.from) + '&to=' + iso(msg.to) + (msg.type === 'compare' ? '&dim=' + (msg.dim === 'page' ? 'page' : 'query') : '');
+      const key = msg.type[0] + '|' + site.url + '|' + q;
+      if (msg.fresh) await chrome.storage.session.remove(key);
+      return reply(await cached(key, () => call(site, 'ext/' + msg.type + '?' + q)));
+    }
+    if (msg.type === 'fix') return reply(await call(site, 'ext/fix', { method: 'POST', body: { url: String(msg.url), query: String(msg.query) } }));
+    if (msg.type === 'apply') return reply(await call(site, 'ext/apply', { method: 'POST', body: { post_id: msg.post_id, field: msg.field, value: String(msg.value) } }));
     if (msg.type === 'pages') return reply(await call(site, 'ext/pages', { method: 'POST', body: { urls: msg.urls.slice(0, 200) } }));
     reply({ error: 'unknown' });
   })();

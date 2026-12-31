@@ -51,6 +51,7 @@ function get_transient( $k ) { return false; }
 function set_transient( $k, $v, $e = 0 ) { return true; }
 function delete_transient( $k ) { return true; }
 function add_action() {}
+function remove_action() {}
 function add_filter() {}
 function apply_filters( $tag, $v ) { return $v; }
 function current_user_can( $c ) { return true; }

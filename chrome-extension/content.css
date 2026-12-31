@@ -20,7 +20,8 @@
 .ssai-x-sec ol{margin:4px 18px 4px 0;padding:0}
 .ssai-x-sec li{margin:3px 0}
 .ssai-x-pages{margin:2px 14px 2px 0;padding:0;list-style:disc;color:#4b5563;font-size:12px}
-.ssai-x-pages a{color:#4338ca;direction:ltr;unicode-bidi:embed}
+.ssai-x-pages a{color:#4338ca;direction:ltr;unicode-bidi:isolate}
+@media (prefers-color-scheme:dark){.ssai-x-pages a{color:#a5b4fc}.ssai-x-pages{color:#cbd5e1}}
 .ssai-x-pagebox{background:#eef2ff;border-radius:10px;padding:8px 10px;margin-bottom:10px}
 .ssai-x-pagebox a{color:#4338ca}
 .ssai-x-btn{background:#4f46e5;color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font:inherit}
@@ -30,3 +31,50 @@
 .ssai-x-tag.ssai-x-can{background:#fee2e2;color:#991b1b}
 .ssai-x-tag.ssai-x-page{background:#eef2ff;color:#3730a3;cursor:pointer;white-space:normal}
 @media (prefers-color-scheme:dark){.ssai-x-panel{background:#1f2937;color:#e5e7eb}.ssai-x-tile{background:#374151}.ssai-x-pagebox{background:#312e81}.ssai-x-sec{border-color:#374151}.ssai-x-meta,.ssai-x-help{color:#9ca3af}}
+/* v2: toolbar, popups, tabs, chart markers */
+.ssai-x-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;padding:10px 14px;background:#fff;border:1px solid #e0e7ff;border-right:4px solid #4f46e5;border-radius:12px;font:13px/1.6 Vazirmatn,Tahoma,system-ui,sans-serif;color:#1f2937}
+.ssai-x-logo{font-weight:800;color:#4338ca;margin-left:4px}
+.ssai-x-chip{background:#fff;border:1px solid #cbd5e1;border-radius:999px;padding:4px 12px;font:inherit;color:#1f2937;cursor:pointer;white-space:nowrap}
+.ssai-x-chip:hover{background:#eef2ff;border-color:#a5b4fc}
+.ssai-x-chip.ssai-x-on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+.ssai-x-date{font-weight:700;border-color:#1f2937}
+.ssai-x-brand{color:#64748b;font-size:12px}
+.ssai-x-barerr{color:#b91c1c;font-size:12px}
+.ssai-x-pop{position:absolute;z-index:2147483001;width:320px;background:#fff;color:#1f2937;border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.2);padding:8px;font:13px/1.6 Vazirmatn,Tahoma,system-ui,sans-serif}
+.ssai-x-item{padding:8px 10px;border-radius:8px;cursor:pointer}
+.ssai-x-item:hover{background:#eef2ff}
+.ssai-x-item b{display:block}
+.ssai-x-item small{color:#64748b}
+.ssai-x-datepop{padding:12px}
+.ssai-x-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0 10px}
+.ssai-x-manual{display:flex;gap:6px;align-items:center;margin-top:4px}
+.ssai-x-manual input{width:92px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font:inherit}
+.ssai-x-b{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:8px;padding:4px 10px;font:inherit;color:#1f2937;cursor:pointer}
+.ssai-x-b:hover{background:#e0e7ff}
+.ssai-x-b.ssai-x-primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+.ssai-x-b.ssai-x-small{padding:1px 8px;font-size:12px;margin:3px 0 0 4px}
+.ssai-x-tabs{display:flex;gap:4px;padding:6px 10px 0;background:#eef2ff}
+.ssai-x-tab{background:none;border:0;border-bottom:3px solid transparent;padding:6px 10px;font:inherit;cursor:pointer;color:#475569}
+.ssai-x-tab.ssai-x-on{border-color:#4f46e5;color:#1e1b4b;font-weight:700}
+.ssai-x-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.ssai-x-chips .ssai-x-chip{font-size:12px;padding:2px 10px}
+.ssai-x-list{margin:4px 18px 4px 0;padding:0}
+.ssai-x-list li{margin:6px 0}
+.ssai-x-sub{color:#64748b;font-size:12px}
+.ssai-x-fix{margin:4px 0 2px;padding:0 6px;border-right:2px solid #c7d2fe}
+.ssai-x-opt{font-size:12px;margin:4px 0}
+.ssai-x-tip{background:#fefce8;border-radius:8px;padding:6px 8px;font-size:12px}
+.ssai-x-red{color:#b91c1c}.ssai-x-green{color:#15803d}
+.ssai-x-tag.ssai-x-top3,.ssai-x-chip.ssai-x-top3{background:#dbeafe;color:#1e40af}
+.ssai-x-tag.ssai-x-miss,.ssai-x-chip.ssai-x-miss{background:#f3e8ff;color:#6b21a8}
+.ssai-x-chip.ssai-x-near{background:#dcfce7;color:#166534}.ssai-x-chip.ssai-x-ctr{background:#fef3c7;color:#92400e}.ssai-x-chip.ssai-x-can{background:#fee2e2;color:#991b1b}
+.ssai-x-chip.ssai-x-on.ssai-x-near,.ssai-x-chip.ssai-x-on.ssai-x-top3,.ssai-x-chip.ssai-x-on.ssai-x-ctr,.ssai-x-chip.ssai-x-on.ssai-x-miss,.ssai-x-chip.ssai-x-on.ssai-x-can{outline:2px solid #4f46e5}
+.ssai-x-tag{cursor:pointer}
+.ssai-x-ovl{position:absolute;pointer-events:none;z-index:2}
+.ssai-x-band{position:absolute;top:0;bottom:0;background:rgba(220,38,38,.08);border-left:1px dashed rgba(220,38,38,.4)}
+.ssai-x-g{position:absolute;top:-2px;left:-9px;width:18px;height:18px;border-radius:50%;background:#dc2626;color:#fff;font:700 10px/18px system-ui;text-align:center;pointer-events:auto;cursor:help}
+.ssai-x-chg{position:absolute;top:0;bottom:0;border-left:2px dashed #7c3aed}
+.ssai-x-pen{position:absolute;bottom:-4px;left:-10px;min-width:20px;height:20px;border-radius:10px;background:#7c3aed;color:#fff;font:700 11px/20px system-ui;text-align:center;pointer-events:auto;cursor:pointer;padding:0 3px}
+.ssai-x-panel{width:470px}
+.ssai-x-body h4{margin:10px 0 2px;font-size:13px}
+@media (prefers-color-scheme:dark){.ssai-x-tabs{background:#312e81}.ssai-x-tab{color:#c7d2fe}.ssai-x-tab.ssai-x-on{color:#fff}.ssai-x-b{background:#374151;color:#e5e7eb;border-color:#4b5563}.ssai-x-sub{color:#9ca3af}.ssai-x-tip{background:#422006;color:#fde68a}}

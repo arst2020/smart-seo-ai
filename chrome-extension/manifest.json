@@ -2,22 +2,49 @@
   "manifest_version": 3,
   "name": "Smart SEO AI for Search Console",
   "short_name": "Smart SEO AI",
-  "version": "1.0.0",
-  "description": "تحلیل‌های Smart SEO AI روی خود سرچ کنسول: کلمه‌های نزدیک صفحه اول، CTR کم، رقابت چند صفحه، و امتیاز، تماس و Analytics هر صفحه.",
+  "version": "2.0.0",
+  "description": "ابزارهای Smart SEO AI روی سرچ کنسول: تقویم شمسی، فرصت‌ها، برنده و بازنده، کلمه‌های غایب از صفحه، آپدیت‌های گوگل و تغییرات شما روی نمودار، و «درستش کن» با هوش مصنوعی.",
   "default_locale": "fa",
-  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
-  "permissions": ["storage"],
-  "host_permissions": ["https://search.google.com/*"],
-  "optional_host_permissions": ["https://*/*", "http://*/*"],
-  "background": { "service_worker": "background.js" },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://search.google.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://search.google.com/*"],
-      "js": ["content.js"],
-      "css": ["content.css"],
+      "matches": [
+        "https://search.google.com/*"
+      ],
+      "js": [
+        "jalali.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_idle"
     }
   ],
   "options_page": "options.html",
-  "action": { "default_title": "Smart SEO AI — سایت‌ها", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } }
+  "action": {
+    "default_title": "Smart SEO AI — سایت‌ها",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  }
 }

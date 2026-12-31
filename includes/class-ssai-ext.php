@@ -12,6 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   GET  /ssai/v1/ext/hello                 site name, plugin version, which data is available
  *   GET  /ssai/v1/ext/insights?days=28      per-query flags: near page one, low CTR, several pages on one query
  *   POST /ssai/v1/ext/pages {urls:[…]}      per page: score, keyword, calls/bookings, GA4, report link
+ *   GET  /ssai/v1/ext/compare?from&to&dim   winners and losers against the period just before
+ *   GET  /ssai/v1/ext/timeline?from&to      Google ranking updates and this site's approved changes
+ *   POST /ssai/v1/ext/fix {url, query}      AI titles and meta descriptions for that page and search
+ *   POST /ssai/v1/ext/apply {post_id, field, value}  applies one (logged, can be undone)
  */
 class SSAI_Ext {
 
@@ -19,6 +23,7 @@ class SSAI_Ext {
 
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+		add_action( 'rest_api_init', array( __CLASS__, 'more_routes' ) );
 	}
 
 	public static function can() {
@@ -50,6 +55,53 @@ class SSAI_Ext {
 		);
 	}
 
+	public static function more_routes() {
+		$p    = array( __CLASS__, 'can' );
+		$date = array( 'type' => 'string', 'pattern' => '^\\d{4}-\\d{2}-\\d{2}$' );
+		register_rest_route(
+			SSAI_API::NS,
+			'/ext/compare',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'compare_rest' ),
+				'permission_callback' => $p,
+				'args'                => array( 'from' => $date + array( 'required' => true ), 'to' => $date + array( 'required' => true ), 'dim' => array( 'type' => 'string', 'enum' => array( 'query', 'page' ), 'default' => 'query' ) ),
+			)
+		);
+		register_rest_route(
+			SSAI_API::NS,
+			'/ext/timeline',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'timeline_rest' ),
+				'permission_callback' => $p,
+				'args'                => array( 'from' => $date + array( 'required' => true ), 'to' => $date + array( 'required' => true ) ),
+			)
+		);
+		register_rest_route(
+			SSAI_API::NS,
+			'/ext/fix',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'fix_rest' ),
+				'permission_callback' => $p,
+				'args'                => array( 'url' => array( 'type' => 'string', 'required' => true ), 'query' => array( 'type' => 'string', 'required' => true ) ),
+			)
+		);
+		register_rest_route(
+			SSAI_API::NS,
+			'/ext/apply',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'apply_rest' ),
+				'permission_callback' => function ( $req ) {
+					return SSAI_Applier::can( (int) $req['post_id'] );
+				},
+				'args'                => array( 'post_id' => array( 'type' => 'integer', 'required' => true ), 'field' => array( 'type' => 'string', 'enum' => array( 'seo_title', 'meta_description' ) ), 'value' => array( 'type' => 'string', 'required' => true, 'maxLength' => 300 ) ),
+			)
+		);
+	}
+
 	public static function hello() {
 		return rest_ensure_response(
 			array(
@@ -59,6 +111,9 @@ class SSAI_Ext {
 				'gsc'     => SSAI_GSC::connected(),
 				'leads'   => class_exists( 'SSAI_Leads' ) && SSAI_Leads::on(),
 				'ga4'     => class_exists( 'SSAI_GA4' ) && SSAI_GA4::ready(),
+				'ai'      => class_exists( 'SSAI_AI_Client' ) && method_exists( 'SSAI_AI_Client', 'ready' ) ? (bool) SSAI_AI_Client::ready() : true,
+				'apply'   => current_user_can( SSAI_Settings::get( 'apply_cap' ) ),
+				'brand'   => self::brand_terms(),
 			)
 		);
 	}
@@ -95,7 +150,7 @@ class SSAI_Ext {
 			}
 		}
 		$out    = array();
-		$counts = array( 'near' => 0, 'ctr' => 0, 'cannibal' => 0 );
+		$counts = array( 'near' => 0, 'top3' => 0, 'ctr' => 0, 'cannibal' => 0, 'missing' => 0 );
 		foreach ( $q as $k => $v ) {
 			$im  = $v['impressions'];
 			$pos = $im ? $v['pw'] / $im : 0;
@@ -104,6 +159,9 @@ class SSAI_Ext {
 			$flags = array();
 			if ( $pos >= 8 && $pos <= 20 && $im >= 50 ) {
 				$flags[] = 'near';
+			}
+			if ( $pos >= 4 && $pos < 8 && $im >= 50 ) {
+				$flags[] = 'top3';
 			}
 			$exp = self::expected_ctr( $pos );
 			if ( $pos <= 10 && $im >= 100 && $ctr < 0.5 * $exp ) {
@@ -130,9 +188,9 @@ class SSAI_Ext {
 		return array( 'queries' => $out, 'counts' => $counts );
 	}
 
-	public static function insights( $days ) {
-		$days = max( 7, min( 480, (int) $days ) );
-		$key  = 'ssai_ext_i_' . $days;
+	public static function insights( $days, $from = '', $to = '' ) {
+		$days = max( 1, min( 480, (int) $days ) );
+		$key  = 'ssai_ext_i_' . ( '' !== $from ? md5( $from . $to ) : $days );
 		$c    = get_transient( $key );
 		if ( is_array( $c ) ) {
 			return $c;
@@ -140,20 +198,34 @@ class SSAI_Ext {
 		if ( ! SSAI_GSC::connected() ) {
 			return new WP_Error( 'ssai_ext_gsc', 'سرچ کنسول در افزونه وردپرس این سایت وصل نیست.', array( 'status' => 409 ) );
 		}
-		$to = wp_date( 'Y-m-d', time() - 2 * DAY_IN_SECONDS );
+		if ( '' === $from ) {
+			$to   = wp_date( 'Y-m-d', time() - 2 * DAY_IN_SECONDS );
+			$from = wp_date( 'Y-m-d', time() - ( $days + 1 ) * DAY_IN_SECONDS );
+		} else {
+			$days = (int) round( ( strtotime( $to ) - strtotime( $from ) ) / DAY_IN_SECONDS ) + 1;
+		}
 		$r  = SSAI_GSC::query(
 			array(
-				'startDate'  => wp_date( 'Y-m-d', time() - ( $days + 1 ) * DAY_IN_SECONDS ),
+				'startDate'  => $from,
 				'endDate'    => $to,
 				'dimensions' => array( 'query', 'page' ),
 				'rowLimit'   => 25000,
 			)
 		);
 		if ( is_wp_error( $r ) ) {
+			// Show the last good answer (marked as old) rather than nothing.
+			$last = get_option( 'ssai_ext_last_' . $days );
+			if ( is_array( $last ) && ! empty( $last['queries'] ) ) {
+				$last['stale'] = array( 'at' => isset( $last['at'] ) ? $last['at'] : 0, 'error' => $r->get_error_message() );
+				set_transient( $key, $last, 15 * MINUTE_IN_SECONDS );
+				return $last;
+			}
 			return new WP_Error( 'ssai_ext_gsc', $r->get_error_message(), array( 'status' => 502 ) );
 		}
 		$a          = self::analyze( isset( $r['rows'] ) ? $r['rows'] : array() );
+		self::mark_missing( $a );
 		$a['days']  = $days;
+		$a['from']  = $from;
 		$a['until'] = $to;
 		// Keep the answer small: flagged queries plus the 2,000 with most impressions.
 		$keep = array();
@@ -165,12 +237,19 @@ class SSAI_Ext {
 			$i++;
 		}
 		$a['queries'] = $keep;
+		$a['at']      = time();
 		set_transient( $key, $a, self::CACHE );
+		if ( in_array( $days, array( 7, 28, 90, 180, 480 ), true ) ) {
+			update_option( 'ssai_ext_last_' . $days, $a, false );
+		}
 		return $a;
 	}
 
 	public static function insights_rest( $req ) {
-		$a = self::insights( (int) $req['days'] );
+		$from = (string) $req->get_param( 'from' );
+		$to   = (string) $req->get_param( 'to' );
+		$ok   = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $from ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $to ) && $from <= $to;
+		$a    = self::insights( (int) $req['days'], $ok ? $from : '', $ok ? $to : '' );
 		return is_wp_error( $a ) ? $a : rest_ensure_response( $a );
 	}
 
@@ -238,5 +317,305 @@ class SSAI_Ext {
 			$out[ $u ] = $row;
 		}
 		return rest_ensure_response( array( 'pages' => (object) $out ) );
+	}
+	/* ------------------------------------------------------------ v2: missing words, compare, timeline, fix */
+
+	/** Brand words (Smart SEO AI › Local SEO name, site name, and the «brand» list of the extension option). */
+	public static function brand_terms() {
+		$o     = get_option( 'ssai_ext' );
+		$terms = is_array( $o ) && ! empty( $o['brand'] ) ? (array) $o['brand'] : array();
+		if ( ! $terms ) {
+			$name = trim( preg_replace( '/[|\-–—:].*$/u', '', (string) get_bloginfo( 'name' ) ) );
+			foreach ( preg_split( '/\s+/u', $name ) as $w ) {
+				if ( mb_strlen( $w ) >= 4 && ! in_array( $w, array( 'کلینیک', 'دندانپزشکی', 'فروشگاه', 'شرکت', 'گروه', 'سایت', 'دکتر', 'clinic', 'shop', 'store' ), true ) ) {
+					$terms[] = $w;
+				}
+			}
+		}
+		return array_values( array_unique( array_filter( array_map( 'trim', $terms ) ) ) );
+	}
+
+	/** Meaningful words of a search (normalised, short and common words dropped). */
+	public static function words( $q ) {
+		$stop = array( 'در', 'و', 'به', 'از', 'با', 'برای', 'که', 'را', 'این', 'آن', 'یا', 'تا', 'چی', 'چیست', 'چه', 'کجا', 'است', 'the', 'a', 'an', 'of', 'in', 'for', 'and', 'to', 'how', 'what' );
+		$out  = array();
+		foreach ( preg_split( '/[\s\x{200C}]+/u', SSAI_Persian::norm( mb_strtolower( (string) $q ) ) ) as $w ) {
+			if ( mb_strlen( $w ) >= 2 && ! in_array( $w, $stop, true ) ) {
+				$out[] = SSAI_Persian::stem( $w );
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/** Share (0..1) of the search's words found in a text. */
+	public static function coverage( $words, $text ) {
+		if ( ! $words ) {
+			return 1.0;
+		}
+		$have = array();
+		foreach ( preg_split( '/[\s\x{200C}]+/u', SSAI_Persian::norm( mb_strtolower( (string) $text ) ) ) as $w ) {
+			if ( '' !== $w ) {
+				$have[ SSAI_Persian::stem( $w ) ] = true;
+			}
+		}
+		$n = 0;
+		foreach ( $words as $w ) {
+			$n += isset( $have[ $w ] ) ? 1 : 0;
+		}
+		return (float) $n / count( $words );
+	}
+
+	/** Flags searches whose main page lacks their words in the body ('missing') and notes title/H1 coverage. */
+	public static function mark_missing( &$a, $limit = 400 ) {
+		$texts = array();
+		$i     = 0;
+		foreach ( $a['queries'] as $q => &$v ) {
+			if ( $i++ >= $limit || $v['impressions'] < 30 || empty( $v['pages'][0]['url'] ) ) {
+				continue;
+			}
+			$url = $v['pages'][0]['url'];
+			if ( ! isset( $texts[ $url ] ) ) {
+				$id            = (int) url_to_postid( $url );
+				$id            = $id ? $id : ( '/' === self::path( $url ) ? (int) get_option( 'page_on_front' ) : 0 );
+				$d             = $id ? SSAI_Content::data( $id ) : null;
+				$h1            = array();
+				foreach ( is_array( $d ) && ! empty( $d['headings'] ) ? $d['headings'] : array() as $h ) {
+					if ( 1 === (int) $h['level'] ) {
+						$h1[] = $h['text'];
+					}
+				}
+				$texts[ $url ] = is_array( $d ) ? array( 'title' => ( '' !== (string) $d['seo_title'] ? $d['seo_title'] : $d['title'] ), 'h1' => $h1 ? implode( ' ', $h1 ) : $d['title'], 'body' => $d['title'] . ' ' . $d['text'] ) : null;
+			}
+			$t = $texts[ $url ];
+			if ( ! $t ) {
+				continue;
+			}
+			$w        = self::words( $q );
+			$v['in']  = array(
+				'title' => round( self::coverage( $w, $t['title'] ) * 100 ),
+				'h1'    => round( self::coverage( $w, $t['h1'] ) * 100 ),
+				'body'  => round( self::coverage( $w, $t['body'] ) * 100 ),
+			);
+			if ( $v['in']['body'] < 100 || $v['in']['title'] < 50 ) {
+				$v['flags'][] = 'missing';
+				$a['counts']['missing']++;
+			}
+		}
+		unset( $v );
+	}
+
+	/** Totals per key (query or page) of one Search Console period. */
+	private static function totals_by( $dim, $from, $to ) {
+		$r = SSAI_GSC::query( array( 'startDate' => $from, 'endDate' => $to, 'dimensions' => array( $dim ), 'rowLimit' => 25000 ) );
+		if ( is_wp_error( $r ) ) {
+			return $r;
+		}
+		$out = array();
+		foreach ( isset( $r['rows'] ) ? $r['rows'] : array() as $x ) {
+			$out[ (string) $x['keys'][0] ] = array( (int) $x['clicks'], (int) $x['impressions'], (float) $x['position'] );
+		}
+		return $out;
+	}
+
+	/**
+	 * Winners and losers: this period against the same number of days just before it.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function compare( $from, $to, $dim = 'query' ) {
+		$days  = (int) round( ( strtotime( $to ) - strtotime( $from ) ) / DAY_IN_SECONDS ) + 1;
+		$pto   = gmdate( 'Y-m-d', strtotime( $from ) - DAY_IN_SECONDS );
+		$pfrom = gmdate( 'Y-m-d', strtotime( $pto ) - ( $days - 1 ) * DAY_IN_SECONDS );
+		$key   = 'ssai_ext_c_' . md5( $dim . $from . $to );
+		$c     = get_transient( $key );
+		if ( is_array( $c ) ) {
+			return $c;
+		}
+		if ( ! SSAI_GSC::connected() ) {
+			return new WP_Error( 'ssai_ext_gsc', 'سرچ کنسول در افزونه وردپرس این سایت وصل نیست.', array( 'status' => 409 ) );
+		}
+		$now = self::totals_by( $dim, $from, $to );
+		$old = is_wp_error( $now ) ? $now : self::totals_by( $dim, $pfrom, $pto );
+		if ( is_wp_error( $old ) ) {
+			return new WP_Error( 'ssai_ext_gsc', $old->get_error_message(), array( 'status' => 502 ) );
+		}
+		$a = self::diff( $now, $old );
+		$a += array( 'dim' => $dim, 'from' => $from, 'to' => $to, 'pfrom' => $pfrom, 'pto' => $pto );
+		set_transient( $key, $a, self::CACHE );
+		return $a;
+	}
+
+	/** Pure part of compare(): rows with change and a likely reason, sorted. */
+	public static function diff( $now, $old ) {
+		$rows = array();
+		foreach ( array_unique( array_merge( array_keys( $now ), array_keys( $old ) ) ) as $k ) {
+			$n  = isset( $now[ $k ] ) ? $now[ $k ] : array( 0, 0, 0 );
+			$o  = isset( $old[ $k ] ) ? $old[ $k ] : array( 0, 0, 0 );
+			$dc = $n[0] - $o[0];
+			if ( 0 === $dc && abs( $n[1] - $o[1] ) < 20 ) {
+				continue;
+			}
+			$why = '';
+			if ( ! $o[1] ) {
+				$why = 'new';
+			} elseif ( ! $n[1] ) {
+				$why = 'gone';
+			} elseif ( $n[2] && $o[2] && $n[2] - $o[2] >= 1.5 ) {
+				$why = 'rank_down';
+			} elseif ( $n[2] && $o[2] && $o[2] - $n[2] >= 1.5 ) {
+				$why = 'rank_up';
+			} elseif ( $o[1] && ( $n[1] - $o[1] ) / $o[1] <= -0.3 ) {
+				$why = 'demand_down';
+			} elseif ( $o[1] && ( $n[1] - $o[1] ) / $o[1] >= 0.3 ) {
+				$why = 'demand_up';
+			} elseif ( $o[1] && $n[1] && ( $n[0] / $n[1] ) < 0.7 * ( $o[0] / max( 1, $o[1] ) ) ) {
+				$why = 'ctr_down';
+			} elseif ( $o[1] && $n[1] && ( $n[0] / $n[1] ) > 1.3 * ( $o[0] / max( 1, $o[1] ) ) ) {
+				$why = 'ctr_up';
+			}
+			$rows[] = array(
+				'key'    => (string) $k,
+				'clicks' => array( $n[0], $o[0] ),
+				'impr'   => array( $n[1], $o[1] ),
+				'pos'    => array( round( $n[2], 1 ), round( $o[2], 1 ) ),
+				'why'    => $why,
+			);
+		}
+		$win = array_values( array_filter( $rows, function ( $r ) { return $r['clicks'][0] > $r['clicks'][1]; } ) );
+		$los = array_values( array_filter( $rows, function ( $r ) { return $r['clicks'][0] < $r['clicks'][1]; } ) );
+		usort( $win, function ( $a, $b ) { return ( $b['clicks'][0] - $b['clicks'][1] ) <=> ( $a['clicks'][0] - $a['clicks'][1] ); } );
+		usort( $los, function ( $a, $b ) { return ( $a['clicks'][0] - $a['clicks'][1] ) <=> ( $b['clicks'][0] - $b['clicks'][1] ); } );
+		$tot = array( 0, 0, 0, 0 );
+		foreach ( $now as $v ) {
+			$tot[0] += $v[0];
+			$tot[2] += $v[1];
+		}
+		foreach ( $old as $v ) {
+			$tot[1] += $v[0];
+			$tot[3] += $v[1];
+		}
+		return array(
+			'winners' => array_slice( $win, 0, 50 ),
+			'losers'  => array_slice( $los, 0, 50 ),
+			'total'   => array( 'clicks' => array( $tot[0], $tot[1] ), 'impr' => array( $tot[2], $tot[3] ) ),
+		);
+	}
+
+	public static function compare_rest( $req ) {
+		if ( $req['from'] > $req['to'] ) {
+			return new WP_Error( 'ssai_ext_range', 'بازه نامعتبر است.', array( 'status' => 400 ) );
+		}
+		$a = self::compare( $req['from'], $req['to'], $req['dim'] );
+		return is_wp_error( $a ) ? $a : rest_ensure_response( $a );
+	}
+
+	/** Google ranking updates and this site's approved changes inside a period. */
+	public static function timeline( $from, $to ) {
+		$u = SSAI_Guidelines::updates();
+		if ( empty( $u['time'] ) || $u['time'] < time() - 3 * DAY_IN_SECONDS ) {
+			SSAI_Guidelines::fetch();
+			$u = SSAI_Guidelines::updates();
+		}
+		$upd = array();
+		foreach ( (array) $u['items'] as $it ) {
+			$end = '' !== $it['end'] ? $it['end'] : gmdate( 'Y-m-d' );
+			if ( '' !== $it['date'] && $it['date'] <= $to && $end >= $from ) {
+				$upd[] = array( 'title' => $it['title'], 'date' => $it['date'], 'end' => $it['end'] );
+			}
+		}
+		$fields = class_exists( 'SSAI_Applier' ) ? SSAI_Applier::fields() : array();
+		$chg    = array();
+		foreach ( SSAI_Impact::changes( 500 ) as $c ) {
+			$day = wp_date( 'Y-m-d', $c['time'] );
+			if ( $day < $from || $day > $to ) {
+				continue;
+			}
+			$chg[] = array(
+				'date'  => $day,
+				'title' => html_entity_decode( get_the_title( $c['post'] ), ENT_QUOTES, 'UTF-8' ),
+				'url'   => get_permalink( $c['post'] ),
+				'field' => isset( $fields[ $c['field'] ] ) ? $fields[ $c['field'] ] : $c['field'],
+				'new'   => mb_substr( wp_strip_all_tags( $c['new'] ), 0, 120 ),
+			);
+		}
+		return array( 'updates' => $upd, 'changes' => array_slice( $chg, 0, 200 ) );
+	}
+
+	public static function timeline_rest( $req ) {
+		return rest_ensure_response( self::timeline( $req['from'], $req['to'] ) );
+	}
+
+	/** AI: 3 SEO titles and 3 meta descriptions for a page so it answers one search better. */
+	public static function fix_rest( $req ) {
+		$url = (string) $req['url'];
+		$q   = sanitize_text_field( (string) $req['query'] );
+		$id  = (int) url_to_postid( $url );
+		$id  = $id ? $id : ( '/' === self::path( $url ) ? (int) get_option( 'page_on_front' ) : 0 );
+		if ( ! $id || ! current_user_can( 'edit_post', $id ) ) {
+			return new WP_Error( 'ssai_ext_page', 'این صفحه در وردپرس پیدا نشد یا اجازه ویرایشش را ندارید.', array( 'status' => 404 ) );
+		}
+		$d = SSAI_Content::data( $id );
+		$k = 'ssai_ext_f_' . md5( $id . '|' . $q . '|' . $d['seo_title'] . '|' . $d['meta_description'] );
+		$c = get_transient( $k );
+		if ( is_array( $c ) ) {
+			return rest_ensure_response( $c );
+		}
+		$sq     = SSAI_Analyzer::search_queries( $id, false );
+		$system = 'You are a senior SEO specialist. The page below shows in Google for the search in "target_search" but does not get enough clicks or rank. '
+			. 'Write 3 alternative SEO titles (50-60 characters) that contain the target search (or its exact words) near the beginning, and 3 meta descriptions (120-155 characters) that contain it naturally and end with a call to action. '
+			. 'Keep the page\'s other important searches (other_searches) in mind; do not drop the main topic. Same language as the page. Never invent facts, prices, numbers or claims that the content does not support. '
+			. 'Also say in one short sentence (same language) what to add to the page body if the target search words are missing from it. Respond ONLY with JSON: {"titles":["","",""],"metas":["","",""],"body_tip":""}' . "\n\n" . SSAI_Guidelines::prompt();
+		$input  = array(
+			'target_search'    => $q,
+			'current_title'    => $d['seo_title'] ? $d['seo_title'] : $d['title'],
+			'current_meta'     => $d['meta_description'],
+			'page_title'       => $d['title'],
+			'site_name'        => get_bloginfo( 'name' ),
+			'headings'         => array_slice( $d['headings'], 0, 20 ),
+			'other_searches'   => array_slice( $sq['rows'], 0, 15 ),
+			'words_in_body'    => self::coverage( self::words( $q ), $d['title'] . ' ' . $d['text'] ) >= 1 ? 'all' : 'some missing',
+			'content_text'     => mb_substr( $d['text'], 0, 4000, 'UTF-8' ),
+		);
+		$res = SSAI_AI_Client::chat_json( $system, 'Input (JSON):' . "\n" . wp_json_encode( $input, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'ssai_ext_ai', $res->get_error_message(), array( 'status' => 502 ) );
+		}
+		$clean = function ( $list, $max ) {
+			$o = array();
+			foreach ( array_slice( is_array( $list ) ? $list : array(), 0, 5 ) as $x ) {
+				$x = is_string( $x ) ? trim( sanitize_text_field( $x ) ) : '';
+				if ( '' !== $x && mb_strlen( $x ) <= $max && ! in_array( $x, $o, true ) ) {
+					$o[] = $x;
+				}
+			}
+			return $o;
+		};
+		$out = array(
+			'post_id' => $id,
+			'title'   => html_entity_decode( get_the_title( $id ), ENT_QUOTES, 'UTF-8' ),
+			'current' => array( 'seo_title' => $input['current_title'], 'meta_description' => (string) $d['meta_description'] ),
+			'titles'  => $clean( isset( $res['titles'] ) ? $res['titles'] : array(), 90 ),
+			'metas'   => $clean( isset( $res['metas'] ) ? $res['metas'] : array(), 220 ),
+			'tip'     => isset( $res['body_tip'] ) && is_string( $res['body_tip'] ) ? sanitize_text_field( $res['body_tip'] ) : '',
+			'can'     => SSAI_Applier::can( $id ),
+			'report'  => SSAI_Report::url( $id ),
+		);
+		if ( ! $out['titles'] && ! $out['metas'] ) {
+			return new WP_Error( 'ssai_ext_ai', 'هوش مصنوعی پیشنهاد قابل استفاده‌ای برنگرداند. دوباره امتحان کنید.', array( 'status' => 502 ) );
+		}
+		set_transient( $k, $out, DAY_IN_SECONDS );
+		return rest_ensure_response( $out );
+	}
+
+	public static function apply_rest( $req ) {
+		$id = (int) $req['post_id'];
+		$f  = (string) $req['field'];
+		$v  = 'meta_description' === $f ? sanitize_textarea_field( (string) $req['value'] ) : sanitize_text_field( (string) $req['value'] );
+		$r  = SSAI_Applier::apply( $id, $f, $v, array( 'source' => 'chrome' ) );
+		if ( is_wp_error( $r ) ) {
+			return new WP_Error( 'ssai_ext_apply', $r->get_error_message(), array( 'status' => 400 ) );
+		}
+		delete_transient( 'ssai_ext_f_' . md5( $id ) ); // Harmless; fix answers are keyed by the old values anyway.
+		return rest_ensure_response( array( 'ok' => true, 'report' => SSAI_Report::url( $id ) ) );
 	}
 }

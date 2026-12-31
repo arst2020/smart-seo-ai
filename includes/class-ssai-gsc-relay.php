@@ -81,20 +81,67 @@ class SSAI_GSC_Relay {
 		return (int) get_transient( 'ssai_relay_offset' );
 	}
 
+	/** A DNS or connection failure (worth one more try), as opposed to an answer from the relay. */
+	public static function net_error( $msg ) {
+		return (bool) preg_match( '/resolv|could not resolve|name lookup|getaddrinfo|connection timed out|connect\(\) timed out|failed to connect|couldn\'t connect|operation timed out after \d+ milliseconds with 0 /i', (string) $msg );
+	}
+
+	/** The relay host's address, remembered while DNS works, for when this server's DNS is slow or down. */
+	public static function remember_ip( $url ) {
+		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+		if ( '' === $host || filter_var( $host, FILTER_VALIDATE_IP ) ) {
+			return;
+		}
+		$known = get_option( 'ssai_relay_ip' );
+		if ( is_array( $known ) && $known['host'] === $host && $known['at'] > time() - DAY_IN_SECONDS ) {
+			return;
+		}
+		$ip = gethostbyname( $host );
+		if ( $ip && $ip !== $host && filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			update_option( 'ssai_relay_ip', array( 'host' => $host, 'ip' => $ip, 'at' => time() ), false );
+		}
+	}
+
+	private static function post( $u, $raw, $h, $pin = '' ) {
+		$host = (string) wp_parse_url( $u, PHP_URL_HOST );
+		$port = (int) wp_parse_url( $u, PHP_URL_PORT );
+		$port = $port ? $port : ( 'http' === wp_parse_url( $u, PHP_URL_SCHEME ) ? 80 : 443 );
+		// WordPress gives curl only 10 seconds to resolve and connect; some hosts' DNS needs longer.
+		$tune = function ( $ch, $args, $url ) use ( $host, $port, $pin ) {
+			if ( (string) wp_parse_url( $url, PHP_URL_HOST ) !== $host ) {
+				return;
+			}
+			curl_setopt( $ch, CURLOPT_CONNECTTIMEOUT, 30 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			if ( '' !== $pin && defined( 'CURLOPT_RESOLVE' ) ) {
+				curl_setopt( $ch, CURLOPT_RESOLVE, array( $host . ':' . $port . ':' . $pin ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			}
+		};
+		add_action( 'http_api_curl', $tune, 10, 3 );
+		$res = wp_remote_post( $u, array( 'timeout' => 60, 'headers' => $h, 'body' => $raw ) );
+		remove_action( 'http_api_curl', $tune, 10 );
+		return $res;
+	}
+
 	private static function send( $url, $raw, $time ) {
 		$h = self::sign( $raw, (string) SSAI_GSC::get( 'relay_key' ), $time );
 		// The same values also go in the query string, for hosts whose firewall removes custom headers.
-		$u = $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . 't=' . rawurlencode( $h['X-SSAI-Time'] ) . '&s=' . rawurlencode( $h['X-SSAI-Signature'] );
-		return self::decode(
-			wp_remote_post(
-				$u,
-				array(
-					'timeout' => 60,
-					'headers' => $h,
-					'body'    => $raw,
-				)
-			)
-		);
+		$u   = $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . 't=' . rawurlencode( $h['X-SSAI-Time'] ) . '&s=' . rawurlencode( $h['X-SSAI-Signature'] );
+		$res = self::post( $u, $raw, $h );
+		if ( is_wp_error( $res ) && self::net_error( $res->get_error_message() ) ) {
+			// One more try: with the last known address of the relay when DNS was the problem.
+			$known = get_option( 'ssai_relay_ip' );
+			$pin   = is_array( $known ) && $known['host'] === wp_parse_url( $url, PHP_URL_HOST ) ? (string) $known['ip'] : '';
+			$res2  = self::post( $u, $raw, $h, $pin );
+			if ( ! is_wp_error( $res2 ) ) {
+				$res = $res2;
+			} elseif ( '' === $pin ) {
+				$res = new WP_Error( 'ssai_relay_net', $res->get_error_message() . ' — سرور میزبانی این سایت نتوانست آدرس ' . wp_parse_url( $url, PHP_URL_HOST ) . ' را پیدا کند یا به آن وصل شود (DNS یا فایروال خروجی). معمولاً موقتی است؛ اگر ادامه داشت از پشتیبانی هاست بخواهید DNS سرور (resolver) را بررسی کنند یا اتصال خروجی به این آدرس را باز کنند.' );
+			}
+		}
+		if ( ! is_wp_error( $res ) ) {
+			self::remember_ip( $url );
+		}
+		return self::decode( $res );
 	}
 
 	/** Persian text (with the fix) for the relay's known English errors. */
