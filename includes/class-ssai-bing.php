@@ -420,9 +420,138 @@ class SSAI_Bing {
 					</section>
 				<?php endif; ?>
 				<?php self::links_section(); ?>
+				<?php self::keyword_section(); ?>
 			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+	/* ------------------------------------------------------------ Keyword research */
+
+	/** Bing market for this site: [ country, language ] (Persian sites → ir / fa-IR). */
+	public static function market() {
+		$loc = function_exists( 'get_locale' ) ? (string) get_locale() : 'en_US';
+		if ( 0 === strpos( $loc, 'fa' ) ) {
+			return array( 'ir', 'fa-IR' );
+		}
+		$p = explode( '_', $loc );
+		return array( strtolower( isset( $p[1] ) ? $p[1] : 'us' ), $p[0] . '-' . strtoupper( isset( $p[1] ) ? $p[1] : 'US' ) );
+	}
+
+	/**
+	 * Bing search volume of a keyword (last 30 days, exact and broad), its weekly trend and related keywords.
+	 * Market-wide numbers from Bing's keyword research, not this site's own impressions.
+	 *
+	 * @return array|WP_Error [ 'q', 'country', 'lang', 'exact', 'broad', 'weeks' => [ [ day, exact, broad ] ], 'related' => [ [ q, exact, broad ] ] ]
+	 */
+	public static function keyword( $q, $country = '', $lang = '' ) {
+		$q = trim( preg_replace( '/\s+/u', ' ', (string) $q ) );
+		if ( '' === $q || mb_strlen( $q ) > 100 ) {
+			return new WP_Error( 'ssai_bing_kw', 'یک کلمه یا عبارت (حداکثر ۱۰۰ نویسه) وارد کنید.' );
+		}
+		if ( '' === self::get()['key'] ) {
+			return new WP_Error( 'ssai_bing_kw', 'اول کلید API بینگ را وارد کنید.' );
+		}
+		list( $dc, $dl ) = self::market();
+		$country = preg_match( '/^[a-z]{2}$/', $country ) ? $country : $dc;
+		$lang    = preg_match( '/^[a-z]{2}-[A-Z]{2}$/', $lang ) ? $lang : $dl;
+		$ck      = 'ssai_bing_kw_' . md5( $q . '|' . $country . '|' . $lang );
+		$c       = get_transient( $ck );
+		if ( is_array( $c ) ) {
+			return $c;
+		}
+		$end   = gmdate( 'Y-m-d\T00:00:00', strtotime( 'yesterday' ) );
+		$start = gmdate( 'Y-m-d\T00:00:00', strtotime( '-31 days' ) );
+		$base  = array( 'q' => rawurlencode( $q ), 'country' => $country, 'language' => $lang );
+		$one   = self::api( 'GetKeyword', $base + array( 'startDate' => $start, 'endDate' => $end ) );
+		if ( is_wp_error( $one ) ) {
+			return $one;
+		}
+		$out = array(
+			'q'       => $q,
+			'country' => $country,
+			'lang'    => $lang,
+			'exact'   => is_array( $one ) && isset( $one['Impressions'] ) ? (int) $one['Impressions'] : 0,
+			'broad'   => is_array( $one ) && isset( $one['BroadImpressions'] ) ? (int) $one['BroadImpressions'] : 0,
+			'weeks'   => array(),
+			'related' => array(),
+		);
+		$st = self::api( 'GetKeywordStats', $base );
+		foreach ( is_array( $st ) ? $st : array() as $r ) {
+			if ( isset( $r['Date'] ) ) {
+				$out['weeks'][] = array( gmdate( 'Y-m-d', self::ts( $r['Date'] ) ), (int) ( isset( $r['Impressions'] ) ? $r['Impressions'] : 0 ), (int) ( isset( $r['BroadImpressions'] ) ? $r['BroadImpressions'] : 0 ) );
+			}
+		}
+		usort( $out['weeks'], function ( $a, $b ) { return strcmp( $a[0], $b[0] ); } );
+		$rel = self::api( 'GetRelatedKeywords', $base + array( 'startDate' => $start, 'endDate' => $end ) );
+		foreach ( is_array( $rel ) ? $rel : array() as $r ) {
+			if ( ! empty( $r['Query'] ) && SSAI_Rank::norm( $r['Query'] ) !== SSAI_Rank::norm( $q ) ) {
+				$out['related'][] = array( (string) $r['Query'], (int) ( isset( $r['Impressions'] ) ? $r['Impressions'] : 0 ), (int) ( isset( $r['BroadImpressions'] ) ? $r['BroadImpressions'] : 0 ) );
+			}
+		}
+		usort( $out['related'], function ( $a, $b ) { return $b[1] <=> $a[1] ?: $b[2] <=> $a[2]; } );
+		$out['related'] = array_slice( $out['related'], 0, 50 );
+		set_transient( $ck, $out, 3 * DAY_IN_SECONDS );
+		return $out;
+	}
+
+	public static function markets() {
+		return array(
+			'ir|fa-IR' => 'ایران — فارسی',
+			'us|en-US' => 'آمریکا — انگلیسی',
+			'gb|en-GB' => 'بریتانیا — انگلیسی',
+			'de|de-DE' => 'آلمان — آلمانی',
+			'ae|ar-AE' => 'امارات — عربی',
+			'tr|tr-TR' => 'ترکیه — ترکی',
+			'ca|en-CA' => 'کانادا — انگلیسی',
+		);
+	}
+
+	private static function keyword_section() {
+		$q   = isset( $_GET['kw'] ) ? sanitize_text_field( wp_unslash( $_GET['kw'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		$mk  = isset( $_GET['mk'] ) ? sanitize_text_field( wp_unslash( $_GET['mk'] ) ) : implode( '|', self::market() ); // phpcs:ignore WordPress.Security.NonceVerification
+		$n   = function ( $x ) { return number_format_i18n( $x ); };
+		$mks = self::markets();
+		if ( ! isset( $mks[ $mk ] ) ) {
+			$mks[ $mk ] = $mk;
+		}
+		echo '<section class="ssai-card" id="ssai-bing-kw"><h2>تحقیق کلمه کلیدی (Bing)</h2>';
+		echo '<p class="description">تعداد جستجوی یک عبارت در کل بینگ (نه فقط برای این سایت) در ۳۰ روز گذشته، روند هفتگی و کلمه‌های مرتبط. «دقیق» یعنی همین عبارت، «گسترده» یعنی جستجوهایی که این عبارت را دارند. بینگ سهم کمی از جستجوی فارسی دارد، پس عددها برای سنجش نسبی‌اند (کدام کلمه بیشتر جستجو می‌شود)، نه حجم واقعی گوگل.</p>';
+		echo '<form method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '#ssai-bing-kw"><input type="hidden" name="page" value="' . esc_attr( self::SLUG ) . '">';
+		echo '<input type="text" name="kw" class="regular-text" value="' . esc_attr( $q ) . '" placeholder="مثلاً ایمپلنت دندان" required> <select name="mk">';
+		foreach ( $mks as $k => $l ) {
+			echo '<option value="' . esc_attr( $k ) . '" ' . selected( $mk, $k, false ) . '>' . esc_html( $l ) . '</option>';
+		}
+		echo '</select> <button class="button button-primary">بررسی</button></form>';
+		if ( '' !== $q ) {
+			$p = explode( '|', $mk );
+			$r = self::keyword( $q, $p[0], isset( $p[1] ) ? $p[1] : '' );
+			if ( is_wp_error( $r ) ) {
+				echo '<div class="notice notice-error inline"><p>' . esc_html( $r->get_error_message() ) . '</p></div>';
+			} elseif ( ! $r['exact'] && ! $r['broad'] && ! $r['related'] && ! array_sum( array_column( $r['weeks'], 2 ) ) ) {
+				echo '<p>' . esc_html( 'بینگ برای «' . $q . '» در این بازار داده‌ای ندارد (جستجوی آن در بینگ خیلی کم است). بازار دیگری را امتحان کنید، یا برای کلمه‌های فارسی به داده سرچ کنسول (ردیاب رتبه و استودیو محتوا) تکیه کنید.' ) . '</p>';
+			} else {
+				echo '<div class="ssai-tiles"><div class="ssai-tile"><span>جستجوی دقیق (۳۰ روز)</span><strong>' . esc_html( $n( $r['exact'] ) ) . '</strong></div><div class="ssai-tile"><span>جستجوی گسترده (۳۰ روز)</span><strong>' . esc_html( $n( $r['broad'] ) ) . '</strong></div></div>';
+				if ( count( $r['weeks'] ) > 1 ) {
+					$pts = array();
+					foreach ( $r['weeks'] as $w ) {
+						$pts[] = array( $w[0], $w[1] );
+					}
+					echo SSAI_Report::chart( $pts, 'جستجوی دقیق هفتگی در بینگ', '#0e7490' ); // phpcs:ignore WordPress.Security.EscapeOutput
+				}
+				if ( $r['related'] ) {
+					echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="ssai_rank"><input type="hidden" name="do" value="add">';
+					wp_nonce_field( 'ssai_rank' );
+					echo '<h3>کلمه‌های مرتبط</h3><table class="widefat striped" style="max-width:720px"><thead><tr><th style="width:30px"></th><th>جستجو</th><th>دقیق</th><th>گسترده</th></tr></thead><tbody>';
+					foreach ( $r['related'] as $x ) {
+						echo '<tr><td><input type="checkbox" class="ssai-kw-pick" value="' . esc_attr( $x[0] ) . '"></td><td>' . esc_html( $x[0] ) . '</td><td>' . esc_html( $n( $x[1] ) ) . '</td><td>' . esc_html( $n( $x[2] ) ) . '</td></tr>';
+					}
+					echo '</tbody></table><input type="hidden" name="kws" id="ssai-kw-picked"><p><button class="button">افزودن انتخاب‌شده‌ها به ردیاب رتبه</button></p></form>';
+					echo '<script>document.getElementById("ssai-kw-picked").form.addEventListener("submit",function(){var v=[];document.querySelectorAll(".ssai-kw-pick:checked").forEach(function(c){v.push(c.value);});document.getElementById("ssai-kw-picked").value=v.join("\n");});</script>';
+				}
+			}
+		}
+		echo '</section>';
 	}
 
 	private static function links_section() {
