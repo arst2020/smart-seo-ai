@@ -275,7 +275,9 @@ class SSAI_Ext {
 	 * builders or custom post types (Elementor landing pages, Avada portfolio, …), so the slug is tried too.
 	 */
 	public static function post_id( $url ) {
-		$id = (int) url_to_postid( $url );
+		// Icon words that can stick to an address copied from Search Console's table.
+		$url = preg_replace( '#(launch|open_in_new|content_copy|filter_alt|more_vert)+$#', '', trim( (string) $url ) );
+		$id  = (int) url_to_postid( $url );
 		if ( $id ) {
 			return $id;
 		}
@@ -421,7 +423,12 @@ class SSAI_Ext {
 				$id            = self::post_id( $url );
 				$d             = $id ? SSAI_Content::data( $id ) : null;
 				$h1            = array();
-				foreach ( is_array( $d ) && ! empty( $d['headings'] ) ? $d['headings'] : array() as $h ) {
+				// The published page's H1 (Elementor and other builders keep it outside the saved content).
+				$ph = $id && method_exists( 'SSAI_Analyzer', 'page_h1s' ) ? SSAI_Analyzer::page_h1s( $id, false ) : null;
+				if ( is_array( $ph ) && ! empty( $ph['h1'] ) ) {
+					$h1 = array_values( (array) $ph['h1'] );
+				}
+				foreach ( $h1 ? array() : ( is_array( $d ) && ! empty( $d['headings'] ) ? $d['headings'] : array() ) as $h ) {
 					if ( 1 === (int) $h['level'] ) {
 						$h1[] = $h['text'];
 					}
@@ -438,7 +445,9 @@ class SSAI_Ext {
 				'h1'    => round( self::coverage( $w, $t['h1'] ) * 100 ),
 				'body'  => round( self::coverage( $w, $t['body'] ) * 100 ),
 			);
-			if ( $v['in']['body'] < 100 || $v['in']['title'] < 50 ) {
+			// Pages already in the top 3 for this search need nothing here (a low click rate shows as «CTR کم»).
+			$pp = isset( $v['page_pos'] ) ? $v['page_pos'] : $v['position'];
+			if ( $pp > 3 && ( $v['in']['body'] < 100 || $v['in']['title'] < 50 ) ) {
 				$v['flags'][] = 'missing';
 				$a['counts']['missing']++;
 			}

@@ -430,7 +430,17 @@
     if (!p.post_id) parts.push('صفحه در وردپرس شناسایی نشد');
     return parts.join(' · ');
   }
-  const ownText = (c) => { let t = ''; c.childNodes.forEach((n) => { if (!(n.nodeType === 1 && n.classList.contains('ssai-x-tag'))) t += n.textContent; }); return t.trim(); };
+  // Visible text of a table cell: skips our badges and icon glyphs (Material icons are words like "launch" or
+  // "content_copy" drawn with a font, and would otherwise be glued to the end of the address).
+  const isIcon = (e) => e.nodeType === 1 && (e.classList.contains('ssai-x-tag') || e.getAttribute('aria-hidden') === 'true' || /^(I|SVG|MAT-ICON)$/i.test(e.tagName) || /icon|material|symbol/i.test(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className || '') || /Material|Google Symbols|Icons/i.test(getComputedStyle(e).fontFamily));
+  const ownText = (c) => {
+    let t = '';
+    const walk = (n) => { n.childNodes.forEach((k) => { if (k.nodeType === 3) t += k.textContent; else if (k.nodeType === 1 && !isIcon(k)) walk(k); }); };
+    walk(c);
+    t = t.replace(/\s+/g, ' ').trim();
+    const u = t.match(/^https?:\/\/\S+/);
+    return u ? u[0].replace(/(launch|open_in_new|content_copy|filter_alt|more_vert)+$/, '') : t;
+  };
   function decorate() {
     if (!S.ins) return;
     const q = S.ins.queries || {};
