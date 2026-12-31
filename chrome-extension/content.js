@@ -234,8 +234,9 @@
     rows.slice(0, 60).forEach(([q, v]) => {
       const li = el('li');
       li.append(el('b', '', q));
-      let info = ` — رتبه ${FA(v.position)}، ${FA(v.impressions)} نمایش، ${FA(v.clicks)} کلیک`;
-      if (S.sub === 'ctr') info = ` — رتبه ${FA(v.position)}، CTR ${FA(v.ctr)}٪ (معمول ~${FA(v.expected)}٪)، ${FA(v.impressions)} نمایش`;
+      const rk = v.page_pos !== undefined && S.sub !== 'cannibal' ? v.page_pos : v.position;
+      let info = ` — رتبه ${FA(rk)}، ${FA(v.impressions)} نمایش، ${FA(v.clicks)} کلیک`;
+      if (S.sub === 'ctr') info = ` — رتبه ${FA(rk)}، CTR ${FA(v.ctr)}٪ (معمول ~${FA(v.expected)}٪)، ${FA(v.impressions)} نمایش`;
       li.append(document.createTextNode(info));
       if (S.sub === 'missing' && v.in) li.append(el('div', 'ssai-x-sub', `کلمه‌های جستجو: در عنوان ${FA(v.in.title)}٪ · در H1 ${FA(v.in.h1)}٪ · در متن ${FA(v.in.body)}٪`));
       const ul = el('ul', 'ssai-x-pages');
@@ -245,6 +246,11 @@
         ul.append(pl);
       });
       li.append(ul);
+      if (S.sub === 'cannibal' && v.main) {
+        const tip = el('div', 'ssai-x-tip');
+        tip.append(document.createTextNode('پیشنهاد: صفحه اصلی این جستجو '), link(v.main), document.createTextNode(' باشد (بیشترین کلیک). از صفحه‌های دیگر با متن «' + q + '» به آن لینک بدهید و همین عبارت را در عنوان آن‌ها تکرار نکنید؛ اگر محتوایشان تقریباً یکی است، ادغام و ریدایرکت کنید.'));
+        li.append(tip);
+      }
       if (v.pages[0] && S.sub !== 'cannibal') {
         const out = el('div', 'ssai-x-fix');
         li.append(btn('✨ درستش کن', 'ssai-x-b ssai-x-small', () => fix(v.pages[0].url, q, out)), out);
@@ -438,7 +444,7 @@
       if (q[t] && q[t].flags.length) {
         const v = q[t];
         v.flags.forEach((f) => {
-          const tag = el('span', 'ssai-x-tag ssai-x-' + FLAG[f].c, f === 'ctr' ? `CTR کم (${FA(v.ctr)}٪ از ~${FA(v.expected)}٪)` : f === 'cannibal' ? FA(v.pages.length) + ' صفحه' : FLAG[f].t);
+          const tag = el('span', 'ssai-x-tag ssai-x-' + FLAG[f].c, f === 'ctr' ? `CTR کم (${FA(v.ctr)}٪ از ~${FA(v.expected)}٪)` : f === 'cannibal' ? FA(v.pages.length) + ' صفحه' : FLAG[f].t + (v.page_pos !== undefined ? ' (' + FA(v.page_pos) + ')' : ''));
           tag.title = FLAG[f].h + (f === 'cannibal' ? '\n' + v.pages.map((p) => pathOf(p.url)).join('\n') : '') + (f === 'missing' && v.in ? `\nدر عنوان ${v.in.title}٪، در متن ${v.in.body}٪ کلمه‌ها` : '') + '\n(کلیک: فهرست و «درستش کن»)';
           tag.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); show('opps', f); });
           c.append(tag);

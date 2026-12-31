@@ -34,3 +34,18 @@ eq( 'rank_down', $d['losers'][0]['why'], 'ext: loser reason = rank dropped' );
 eq( 'new', array_column( $d['winners'], 'why', 'key' )['n'], 'ext: new search' );
 eq( 'gone', array_column( $d['losers'], 'why', 'key' )['g'], 'ext: lost search' );
 eq( array( 62, 49 ), $d['total']['clicks'], 'ext: total clicks now / before' );
+
+// 3.9.1: flags from the main page's position; several pages already in the top 3 are not competing.
+$a = SSAI_Ext::analyze( array(
+	array( 'keys' => array( 'drag', 'https://x.ir/main' ), 'clicks' => 20, 'impressions' => 215, 'position' => 2.8 ),
+	array( 'keys' => array( 'drag', 'https://x.ir/other' ), 'clicks' => 0, 'impressions' => 80, 'position' => 29.9 ),
+	array( 'keys' => array( 'brand', 'https://x.ir/' ), 'clicks' => 20, 'impressions' => 73, 'position' => 1.0 ),
+	array( 'keys' => array( 'brand', 'https://x.ir/contact' ), 'clicks' => 5, 'impressions' => 70, 'position' => 1.7 ),
+	array( 'keys' => array( 'mid', 'https://x.ir/a' ), 'clicks' => 1, 'impressions' => 190, 'position' => 14.1 ),
+	array( 'keys' => array( 'mid', 'https://x.ir/b' ), 'clicks' => 3, 'impressions' => 118, 'position' => 9.2 ),
+) );
+ok( ! in_array( 'near', $a['queries']['drag']['flags'], true ) && ! in_array( 'cannibal', $a['queries']['drag']['flags'], true ), 'ext: main page at 2.8 is not an opportunity or competition' );
+eq( 2.8, $a['queries']['drag']['page_pos'], 'ext: main page position kept' );
+eq( array(), $a['queries']['brand']['flags'], 'ext: several pages all in the top 3 are fine' );
+ok( in_array( 'cannibal', $a['queries']['mid']['flags'], true ), 'ext: two mid pages still competing' );
+eq( 'https://x.ir/b', $a['queries']['mid']['main'], 'ext: suggested main page = more clicks' );

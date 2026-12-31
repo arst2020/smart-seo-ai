@@ -156,20 +156,30 @@ class SSAI_Ext {
 			$pos = $im ? $v['pw'] / $im : 0;
 			$ctr = $im ? $v['clicks'] / $im : 0;
 			usort( $v['pages'], function ( $a, $b ) { return $b['impressions'] <=> $a['impressions']; } );
+			// Opportunity flags use the position of the page Google shows most for this search: a second page far
+			// down would otherwise drag the average (2.8 and 29.9 → "15").
+			$pp    = $v['pages'] ? (float) $v['pages'][0]['position'] : $pos;
 			$flags = array();
-			if ( $pos >= 8 && $pos <= 20 && $im >= 50 ) {
+			if ( $pp >= 8 && $pp <= 20 && $im >= 50 ) {
 				$flags[] = 'near';
 			}
-			if ( $pos >= 4 && $pos < 8 && $im >= 50 ) {
+			if ( $pp >= 4 && $pp < 8 && $im >= 50 ) {
 				$flags[] = 'top3';
 			}
-			$exp = self::expected_ctr( $pos );
-			if ( $pos <= 10 && $im >= 100 && $ctr < 0.5 * $exp ) {
+			$exp = self::expected_ctr( $pp );
+			if ( $pp <= 10 && $im >= 100 && $ctr < 0.5 * $exp ) {
 				$flags[] = 'ctr';
 			}
-			$big = array_filter( $v['pages'], function ( $p ) use ( $im ) { return $p['impressions'] >= max( 10, 0.1 * $im ); } );
-			if ( $im >= 50 && count( $big ) >= 2 ) {
+			$big  = array_values( array_filter( $v['pages'], function ( $p ) use ( $im ) { return $p['impressions'] >= max( 10, 0.1 * $im ); } ) );
+			$best = $big ? min( array_column( $big, 'position' ) ) : 0;
+			$main = '';
+			// Several pages count as competing only when none of them is already in the top 3; several pages
+			// all near the top (sitelinks, brand searches) are good, not a problem.
+			if ( $im >= 50 && count( $big ) >= 2 && $best > 3 ) {
 				$flags[] = 'cannibal';
+				$pick = $big;
+				usort( $pick, function ( $a, $b ) { return $b['clicks'] <=> $a['clicks'] ?: $a['position'] <=> $b['position']; } );
+				$main = $pick[0]['url'];
 			}
 			foreach ( $flags as $f ) {
 				$counts[ $f ]++;
@@ -180,6 +190,8 @@ class SSAI_Ext {
 				'ctr'         => round( $ctr * 100, 1 ),
 				'expected'    => round( $exp * 100, 1 ),
 				'position'    => round( $pos, 1 ),
+				'page_pos'    => round( $pp, 1 ),
+				'main'        => $main,
 				'flags'       => $flags,
 				'pages'       => array_slice( in_array( 'cannibal', $flags, true ) ? array_values( $big ) : $v['pages'], 0, 5 ),
 			);

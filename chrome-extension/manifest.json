@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Smart SEO AI for Search Console",
   "short_name": "Smart SEO AI",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "ابزارهای Smart SEO AI روی سرچ کنسول: تقویم شمسی، فرصت‌ها، برنده و بازنده، کلمه‌های غایب از صفحه، آپدیت‌های گوگل و تغییرات شما روی نمودار، و «درستش کن» با هوش مصنوعی.",
   "default_locale": "fa",
   "icons": {
