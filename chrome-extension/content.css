@@ -79,3 +79,6 @@
 .ssai-x-panel{width:470px}
 .ssai-x-body h4{margin:10px 0 2px;font-size:13px}
 @media (prefers-color-scheme:dark){.ssai-x-tabs{background:#312e81}.ssai-x-tab{color:#c7d2fe}.ssai-x-tab.ssai-x-on{color:#fff}.ssai-x-b{background:#374151;color:#e5e7eb;border-color:#4b5563}.ssai-x-sub{color:#9ca3af}.ssai-x-tip{background:#422006;color:#fde68a}}
+
+.ssai-x-tag.ssai-x-nolead,.ssai-x-chip.ssai-x-nolead{background:#ffedd5;color:#9a3412}
+.ssai-x-chip.ssai-x-on.ssai-x-nolead{outline:2px solid #4f46e5}

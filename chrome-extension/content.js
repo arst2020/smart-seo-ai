@@ -13,7 +13,9 @@
     ctr: { t: 'CTR کم', c: 'ctr', h: 'نرخ کلیک کمتر از نصف حد معمول این رتبه؛ عنوان و توضیحات متا را جذاب‌تر کنید یا ببینید نتیجه ویژه‌ای کلیک‌ها را می‌گیرد.' },
     missing: { t: 'کلمه در صفحه نیست', c: 'miss', h: 'گوگل این صفحه را برای این جستجو نشان می‌دهد ولی همه کلمه‌های جستجو در متن یا عنوان صفحه نیامده؛ اضافه کردنشان معمولاً سریع‌ترین راه بالا رفتن است.' },
     cannibal: { t: 'چند صفحه', c: 'can', h: 'چند صفحه سایت روی همین جستجو نمایش می‌گیرند و با هم رقابت می‌کنند؛ یکی را صفحه اصلی کنید و بقیه را به آن لینک دهید یا ادغام کنید.' },
+    noleads: { t: 'بازدید بدون تماس', c: 'nolead', h: 'این صفحه‌ها از گوگل کلیک می‌گیرند ولی هیچ تماس، نوبت یا فرمی از آن‌ها ثبت نشده؛ با نرخ تماس بقیه سایت، باید چند تماس می‌آوردند. یک کادر «نوبت بگیرید / تماس» با شماره و دکمه واتس‌اپ آخر متن (و وسط متن‌های بلند) بگذارید و به صفحه خدمت مرتبط لینک بدهید.', page: true },
   };
+  const npath = (u) => { let p = u; try { p = decodeURI(u); } catch (e) { /* keep */ } p = p.replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0].toLowerCase().replace(/^\/+|\/+$/g, ''); return '/' + p; };
   const WHY = {
     new: 'جستجوی تازه', gone: 'دیگر نمایش ندارد', rank_down: 'رتبه افت کرد', rank_up: 'رتبه بهتر شد',
     demand_down: 'جستجوی مردم کمتر شد (رتبه تقریباً ثابت)', demand_up: 'جستجوی مردم بیشتر شد', ctr_down: 'نرخ کلیک کم شد (عنوان یا نتایج ویژه)', ctr_up: 'نرخ کلیک بهتر شد', '': '',
@@ -91,12 +93,13 @@
     bar.append(el('span', 'ssai-x-logo', 'Smart SEO AI'), btn('📅 ' + J.fa(r.from) + ' تا ' + J.fa(r.to), 'ssai-x-chip ssai-x-date', (e) => openDate(e.currentTarget)));
     const c = S.ins ? S.ins.counts : null;
     const menu = (label, items) => btn(label + ' ▾', 'ssai-x-chip', (e) => openMenu(e.currentTarget, items));
-    bar.append(menu('فرصت‌ها' + (c ? ' (' + FA(c.near + c.top3 + c.ctr + c.missing) + ')' : ''), [
+    bar.append(menu('فرصت‌ها' + (c ? ' (' + FA(c.near + c.top3 + c.ctr + c.missing + (c.noleads || 0)) + ')' : ''), [
       ['near', 'فرصت صفحه اول', 'رتبه ۸ تا ۲۰، به ترتیب نمایش'],
       ['top3', 'نزدیک سه رتبه اول', 'رتبه ۴ تا ۸'],
       ['ctr', 'نرخ کلیک پایین', 'کمتر از نصف حد معمول رتبه'],
       ['missing', 'کلمه در صفحه نیست', 'کلمه‌های جستجو در عنوان یا متن صفحه نیامده'],
       ['cannibal', 'رقابت چند صفحه', 'چند صفحه روی یک جستجو'],
+      ['noleads', 'بازدید بدون تماس', 'صفحه‌هایی که کلیک گوگل دارند ولی تماس نه'],
     ].map(([k, t, h]) => [t + (c ? ' (' + FA(c[k] || 0) + ')' : ''), h, () => show('opps', k)])));
     bar.append(menu('برنده و بازنده', [
       ['جستجوها', 'مقایسه با دوره قبل، به ترتیب تغییر کلیک', () => show('cmp', 'query')],
@@ -228,6 +231,7 @@
     const chips = el('div', 'ssai-x-chips');
     Object.keys(FLAG).forEach((k) => chips.append(btn(FLAG[k].t + ' ' + FA(S.ins.counts[k] || 0), 'ssai-x-chip ssai-x-' + FLAG[k].c + (S.sub === k ? ' ssai-x-on' : ''), () => { S.sub = k; render(); })));
     body.append(chips, el('p', 'ssai-x-help', FLAG[S.sub].h));
+    if (S.sub === 'noleads') { renderNoLeads(); return; }
     const rows = Object.entries(S.ins.queries || {}).filter(([, v]) => v.flags.includes(S.sub)).sort((a, b) => b[1].impressions - a[1].impressions);
     if (!rows.length) { body.append(el('p', '', 'موردی نیست.')); return; }
     const ol = el('ol', 'ssai-x-list');
@@ -259,6 +263,27 @@
     });
     body.append(ol);
     if (rows.length > 60) body.append(el('p', 'ssai-x-help', `و ${FA(rows.length - 60)} مورد دیگر (همه در خروجی Excel).`));
+  }
+
+  function renderNoLeads() {
+    const n = S.ins.noleads;
+    if (!n) { body.append(el('p', 'ssai-x-help', 'بخش اختیاری «تماس و نوبت» در افزونه وردپرس خاموش است (تنظیمات بیشتر › بخش‌های اختیاری). بدون آن تعداد تماس هر صفحه معلوم نیست.')); return; }
+    if (n.status === 'nodata') { body.append(el('p', 'ssai-x-help', 'هنوز هیچ تماسی ثبت نشده؛ چند روز بعد از روشن کردن «تماس و نوبت» دوباره ببینید.')); return; }
+    if (n.status === 'short') { body.append(el('p', 'ssai-x-help', 'ثبت تماس‌ها از ' + J.fa(n.since) + ' شروع شده؛ برای این بررسی دست‌کم دو هفته داده لازم است.')); return; }
+    if (n.status === 'error') { body.append(el('p', 'ssai-x-err', n.error)); return; }
+    body.append(el('p', 'ssai-x-meta', `از ${J.fa(n.from)} تا ${J.fa(n.to)}: ${FA(n.google_leads)} تماس از گوگل برای ${FA(n.google_clicks)} کلیک گوگل، یعنی حدود ${FA(n.rate)} تماس برای هر ۱۰۰ کلیک.`));
+    if (!n.pages.length) { body.append(el('p', '', 'صفحه پربازدیدی بدون تماس نیست.')); return; }
+    const ol = el('ol', 'ssai-x-list');
+    n.pages.forEach((p) => {
+      const li = el('li');
+      li.append(el('b', '', p.title || pathOf(p.url)), document.createTextNode(` — ${FA(p.clicks)} کلیک گوگل، ${FA(p.impr)} نمایش، ۰ تماس` + (p.expected ? ` (انتظار ~${FA(p.expected)})` : '')));
+      const d = el('div', 'ssai-x-sub'); d.append(link(p.url));
+      if (p.edit) { const a = el('a', '', ' — ویرایش در وردپرس'); a.href = p.edit; a.target = '_blank'; d.append(a); }
+      li.append(d);
+      ol.append(li);
+    });
+    body.append(ol);
+    body.append(el('p', 'ssai-x-tip', '💡 برای مقاله‌های آموزشی (مثل دندان عقل) خواننده دنبال اطلاعات است؛ یک کادر کوتاه مرتبط با همان موضوع بگذارید، مثلاً «درد دندان عقل دارید؟ معاینه و عکس OPG — نوبت بگیرید» با دکمه تماس و واتس‌اپ، و یک لینک به صفحه خدمت (کشیدن دندان عقل). همین کادر را وسط متن‌های بلند هم تکرار کنید.'));
   }
 
   async function fix(url, q, out) {
@@ -462,6 +487,13 @@
       } else if (/^https?:\/\//.test(t)) {
         if (S.pages[t]) addPageTag(c, S.pages[t]);
         else if (!S.asked.has(t)) want.push(t);
+        const nl = S.ins.noleads && S.ins.noleads.pages ? S.ins.noleads.pages.find((p) => p.path === npath(t)) : null;
+        if (nl) {
+          const tag = el('span', 'ssai-x-tag ssai-x-nolead', 'بازدید بدون تماس' + (nl.expected ? ' (انتظار ~' + FA(nl.expected) + ')' : ''));
+          tag.title = FLAG.noleads.h + '\n(کلیک: فهرست کامل)';
+          tag.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); show('opps', 'noleads'); });
+          c.append(tag);
+        }
       }
     });
     const pf = pageFilter();

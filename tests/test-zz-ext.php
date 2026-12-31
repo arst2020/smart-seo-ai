@@ -50,3 +50,12 @@ eq( array(), $a['queries']['brand']['flags'], 'ext: several pages all in the top
 ok( in_array( 'cannibal', $a['queries']['mid']['flags'], true ), 'ext: two mid pages still competing' );
 eq( 'https://x.ir/b', $a['queries']['mid']['main'], 'ext: suggested main page = more clicks' );
 ok( method_exists( 'SSAI_Ext', 'post_id' ), 'ext: post lookup with slug fallback exists' );
+
+// 3.10: pages with Google clicks but no calls.
+$n = SSAI_Ext::noleads_pick(
+	array( 'https://x.ir/a' => array( 200, 3000 ), 'https://x.ir/b' => array( 100, 900 ), 'https://x.ir/c' => array( 40, 500 ), 'https://x.ir/d' => array( 5, 90 ) ),
+	array( '/a' => array( 12, 10 ), '/c' => array( 1, 0 ) )
+);
+eq( 2.9, $n['rate'], 'ext: site rate = Google calls per Google click (%)' );
+eq( array( '/b' ), array_column( $n['pages'], 'path' ), 'ext: page with clicks and no calls flagged; pages with any call or few clicks not' );
+eq( 2.9, $n['pages'][0]['expected'], 'ext: expected calls from the site rate' );

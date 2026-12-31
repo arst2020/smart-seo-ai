@@ -236,6 +236,8 @@ class SSAI_Ext {
 		}
 		$a          = self::analyze( isset( $r['rows'] ) ? $r['rows'] : array() );
 		self::mark_missing( $a );
+		$a['noleads'] = self::noleads( $from, $to );
+		$a['counts']['noleads'] = is_array( $a['noleads'] ) && ! empty( $a['noleads']['pages'] ) ? count( $a['noleads']['pages'] ) : 0;
 		$a['days']  = $days;
 		$a['from']  = $from;
 		$a['until'] = $to;
@@ -363,6 +365,87 @@ class SSAI_Ext {
 		}
 		return rest_ensure_response( array( 'pages' => (object) $out ) );
 	}
+	/**
+	 * Pages with real Google traffic but no calls, bookings or forms («تماس و نوبت» module).
+	 * Expected calls = the page's Google clicks × the site's own rate of Google calls per Google click.
+	 *
+	 * @return array|null null when the module is off; [ status, from, to, rate, pages[] ]
+	 */
+	public static function noleads( $from, $to ) {
+		if ( ! class_exists( 'SSAI_Leads' ) || ! SSAI_Leads::on() ) {
+			return null;
+		}
+		global $wpdb;
+		$t     = $wpdb->prefix . 'ssai_leads';
+		$first = $wpdb->get_var( "SELECT MIN(day) FROM $t" ); // phpcs:ignore WordPress.DB
+		if ( ! $first ) {
+			return array( 'status' => 'nodata' );
+		}
+		$wf = max( $from, (string) $first );
+		if ( strtotime( $to ) - strtotime( $wf ) < 13 * DAY_IN_SECONDS ) {
+			return array( 'status' => 'short', 'since' => (string) $first );
+		}
+		$key = 'ssai_ext_n_' . md5( $wf . $to );
+		$c   = get_transient( $key );
+		if ( is_array( $c ) ) {
+			return $c;
+		}
+		$r = SSAI_GSC::query( array( 'startDate' => $wf, 'endDate' => $to, 'dimensions' => array( 'page' ), 'rowLimit' => 5000 ) );
+		if ( is_wp_error( $r ) ) {
+			return array( 'status' => 'error', 'error' => $r->get_error_message() );
+		}
+		$clicks = array();
+		foreach ( isset( $r['rows'] ) ? $r['rows'] : array() as $x ) {
+			$clicks[ (string) $x['keys'][0] ] = array( (int) $x['clicks'], (int) $x['impressions'] );
+		}
+		$leads = array();
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT path, COUNT(*) AS n, SUM(source = 'google') AS g FROM $t WHERE day >= %s AND day <= %s GROUP BY path", $wf, $to ) ); // phpcs:ignore WordPress.DB
+		foreach ( (array) $rows as $x ) {
+			$k = self::path( $x->path );
+			if ( ! isset( $leads[ $k ] ) ) {
+				$leads[ $k ] = array( 0, 0 );
+			}
+			$leads[ $k ][0] += (int) $x->n;
+			$leads[ $k ][1] += (int) $x->g;
+		}
+		$out = self::noleads_pick( $clicks, $leads );
+		$out += array( 'status' => 'ok', 'from' => $wf, 'to' => $to );
+		foreach ( $out['pages'] as &$p ) {
+			$id = self::post_id( $p['url'] );
+			$p += array(
+				'post_id' => $id,
+				'title'   => $id ? html_entity_decode( get_the_title( $id ), ENT_QUOTES, 'UTF-8' ) : '',
+				'edit'    => $id ? get_edit_post_link( $id, 'raw' ) : '',
+			);
+		}
+		unset( $p );
+		set_transient( $key, $out, self::CACHE );
+		return $out;
+	}
+
+	/** Pure part of noleads(): [ url => [clicks, impr] ], [ path => [all, google] ] → rate and flagged pages. */
+	public static function noleads_pick( $clicks, $leads ) {
+		$gl = 0;
+		$gc = 0;
+		foreach ( $clicks as $u => $v ) {
+			$gc += $v[0];
+			$k   = self::path( $u );
+			$gl += isset( $leads[ $k ] ) ? $leads[ $k ][1] : 0;
+		}
+		$rate  = $gc ? $gl / $gc : 0;
+		$pages = array();
+		foreach ( $clicks as $u => $v ) {
+			$k   = self::path( $u );
+			$all = isset( $leads[ $k ] ) ? $leads[ $k ][0] : 0;
+			$exp = $v[0] * $rate;
+			if ( $v[0] >= 10 && 0 === $all && ( $exp >= 2 || ( ! $rate && $v[0] >= 30 ) ) ) {
+				$pages[] = array( 'url' => $u, 'path' => $k, 'clicks' => $v[0], 'impr' => $v[1], 'expected' => round( $exp, 1 ) );
+			}
+		}
+		usort( $pages, function ( $a, $b ) { return $b['clicks'] <=> $a['clicks']; } );
+		return array( 'rate' => round( $rate * 100, 2 ), 'google_leads' => $gl, 'google_clicks' => $gc, 'pages' => array_slice( $pages, 0, 30 ) );
+	}
+
 	/* ------------------------------------------------------------ v2: missing words, compare, timeline, fix */
 
 	/** Brand words (Smart SEO AI › Local SEO name, site name, and the «brand» list of the extension option). */
