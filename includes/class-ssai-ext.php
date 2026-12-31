@@ -270,6 +270,40 @@ class SSAI_Ext {
 		return class_exists( 'SSAI_GA4' ) ? SSAI_GA4::path_key( $url ) : '/' . trim( mb_strtolower( rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) ) ), '/' );
 	}
 
+	/**
+	 * Post ID of an address on this site. WordPress's url_to_postid() misses pages served at the site root by
+	 * builders or custom post types (Elementor landing pages, Avada portfolio, …), so the slug is tried too.
+	 */
+	public static function post_id( $url ) {
+		$id = (int) url_to_postid( $url );
+		if ( $id ) {
+			return $id;
+		}
+		$path = trim( rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) ), '/' );
+		if ( '' === $path ) {
+			return (int) get_option( 'page_on_front' );
+		}
+		$types = array_values( array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) ) );
+		foreach ( array( 'e-landing-page', 'elementor_library' ) as $extra ) {
+			if ( post_type_exists( $extra ) && ! in_array( $extra, $types, true ) ) {
+				$types[] = $extra;
+			}
+		}
+		$page = get_page_by_path( $path, OBJECT, $types );
+		if ( $page && 'publish' === $page->post_status ) {
+			return (int) $page->ID;
+		}
+		$slug = sanitize_title( basename( $path ) );
+		$ids  = get_posts( array( 'name' => $slug, 'post_type' => $types, 'post_status' => 'publish', 'fields' => 'ids', 'numberposts' => 5, 'no_found_rows' => true, 'suppress_filters' => false ) );
+		foreach ( $ids as $cand ) {
+			// Accept only a post whose own address is this address (same path), so a same-named post elsewhere is not taken.
+			if ( trim( rawurldecode( (string) wp_parse_url( get_permalink( $cand ), PHP_URL_PATH ) ), '/' ) === $path ) {
+				return (int) $cand;
+			}
+		}
+		return 1 === count( $ids ) ? (int) $ids[0] : 0;
+	}
+
 	public static function pages_rest( $req ) {
 		global $wpdb;
 		$urls  = array_slice( array_unique( array_map( 'strval', (array) $req['urls'] ) ), 0, 200 );
@@ -298,10 +332,7 @@ class SSAI_Ext {
 			if ( '' === $host || $host !== $home ) {
 				continue;
 			}
-			$id = (int) url_to_postid( $u );
-			if ( ! $id && '/' === self::path( $u ) ) {
-				$id = (int) get_option( 'page_on_front' );
-			}
+			$id = self::post_id( $u );
 			$k   = self::path( $u );
 			$row = array( 'post_id' => $id );
 			if ( $id && current_user_can( 'edit_post', $id ) ) {
@@ -387,8 +418,7 @@ class SSAI_Ext {
 			}
 			$url = $v['pages'][0]['url'];
 			if ( ! isset( $texts[ $url ] ) ) {
-				$id            = (int) url_to_postid( $url );
-				$id            = $id ? $id : ( '/' === self::path( $url ) ? (int) get_option( 'page_on_front' ) : 0 );
+				$id            = self::post_id( $url );
 				$d             = $id ? SSAI_Content::data( $id ) : null;
 				$h1            = array();
 				foreach ( is_array( $d ) && ! empty( $d['headings'] ) ? $d['headings'] : array() as $h ) {
@@ -561,8 +591,7 @@ class SSAI_Ext {
 	public static function fix_rest( $req ) {
 		$url = (string) $req['url'];
 		$q   = sanitize_text_field( (string) $req['query'] );
-		$id  = (int) url_to_postid( $url );
-		$id  = $id ? $id : ( '/' === self::path( $url ) ? (int) get_option( 'page_on_front' ) : 0 );
+		$id  = self::post_id( $url );
 		if ( ! $id || ! current_user_can( 'edit_post', $id ) ) {
 			return new WP_Error( 'ssai_ext_page', 'این صفحه در وردپرس پیدا نشد یا اجازه ویرایشش را ندارید.', array( 'status' => 404 ) );
 		}

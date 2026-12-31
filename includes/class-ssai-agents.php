@@ -153,10 +153,7 @@ class SSAI_Agents {
 		if ( ! empty( $in['post_id'] ) ) {
 			$id = (int) $in['post_id'];
 		} elseif ( ! empty( $in['url'] ) ) {
-			$id = (int) url_to_postid( (string) $in['url'] );
-			if ( ! $id && '/' === rtrim( (string) wp_parse_url( (string) $in['url'], PHP_URL_PATH ), '/' ) . '/' ) {
-				$id = (int) get_option( 'page_on_front' );
-			}
+			$id = class_exists( 'SSAI_Ext' ) ? SSAI_Ext::post_id( (string) $in['url'] ) : (int) url_to_postid( (string) $in['url'] );
 		} else {
 			$id = 0;
 		}

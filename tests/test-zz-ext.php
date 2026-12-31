@@ -49,3 +49,4 @@ eq( 2.8, $a['queries']['drag']['page_pos'], 'ext: main page position kept' );
 eq( array(), $a['queries']['brand']['flags'], 'ext: several pages all in the top 3 are fine' );
 ok( in_array( 'cannibal', $a['queries']['mid']['flags'], true ), 'ext: two mid pages still competing' );
 eq( 'https://x.ir/b', $a['queries']['mid']['main'], 'ext: suggested main page = more clicks' );
+ok( method_exists( 'SSAI_Ext', 'post_id' ), 'ext: post lookup with slug fallback exists' );

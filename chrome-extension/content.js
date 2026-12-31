@@ -427,7 +427,7 @@
     if (p.keyword) parts.push('کلمه: ' + p.keyword.split(',')[0]);
     if (p.leads !== undefined) parts.push('تماس ' + FA(p.leads) + (p.leads ? ' (گوگل ' + FA(p.leads_google) + ')' : ''));
     if (p.ga) parts.push('Analytics: ' + FA(p.ga.organic) + ' بازدید جستجو' + (p.ga.engaged !== null ? '، درگیری ' + FA(p.ga.engaged) + '٪' : '') + (p.ga.key ? '، ' + FA(p.ga.key) + ' رویداد کلیدی' : ''));
-    if (!p.post_id) parts.push('در وردپرس پیدا نشد');
+    if (!p.post_id) parts.push('صفحه در وردپرس شناسایی نشد');
     return parts.join(' · ');
   }
   const ownText = (c) => { let t = ''; c.childNodes.forEach((n) => { if (!(n.nodeType === 1 && n.classList.contains('ssai-x-tag'))) t += n.textContent; }); return t.trim(); };
