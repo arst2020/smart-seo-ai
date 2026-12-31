@@ -48,24 +48,40 @@
   /* ---------------------------------------------------------- toolbar */
 
   let bar; let pop; let panel; let body;
+  // Text of the element itself (its own text nodes), so "Add filter" next to an icon inside a button still matches.
+  const own = (x) => { let t = ''; x.childNodes.forEach((n) => { if (n.nodeType === 3) t += n.textContent; }); return t.replace(/\s+/g, ' ').trim(); };
+  const ANCHOR = /^(Add filter|Reset filters|24 hours|7 days|28 days|3 months|More|Search type: .*|افزودن فیلتر|بازنشانی فیلترها|۲۴ ساعت|۷ روز|۲۸ روز|۳ ماه|نوع جستجو: .*)$/;
   function filterRow() {
-    const cand = [...document.querySelectorAll('div,span,button')].filter((x) => x.childElementCount === 0 && /^(Add filter|Reset filters|افزودن فیلتر|بازنشانی فیلترها|New|جدید)$/.test(x.textContent.trim()));
+    const cand = [...document.querySelectorAll('button,span,div,a,label')].filter((x) => !x.closest('.ssai-x-bar,.ssai-x-panel,.ssai-x-pop') && ANCHOR.test(own(x)));
+    let best = null;
     for (const c of cand) {
       let n = c;
-      for (let i = 0; i < 8 && n; i += 1) {
+      for (let i = 0; i < 10 && n; i += 1) {
         n = n.parentElement;
-        if (n && n.offsetWidth > 600 && n.offsetHeight < 140 && n.offsetHeight > 30) return n;
+        if (!n || n === document.body) break;
+        if (n.offsetWidth > 600 && n.offsetHeight > 30 && n.offsetHeight < 160) {
+          // The row holding the most of these chips is the filter row.
+          const hits = cand.filter((x) => n.contains(x)).length;
+          if (hits >= 2 && (!best || hits > best.hits)) best = { n, hits };
+          break;
+        }
       }
     }
-    return null;
+    return best ? best.n : null;
   }
   function ensureBar() {
     if (bar && document.contains(bar)) return;
-    const row = filterRow();
+    let row = filterRow();
+    let where = 'afterend';
+    if (!row) {
+      // Fallback: just above the cards with the totals.
+      const t = [...document.querySelectorAll('div,span,label')].find((x) => /^(Total clicks|مجموع کلیک‌ها|کل کلیک‌ها)$/.test(own(x)));
+      for (let n = t; n && n !== document.body; n = n.parentElement) { if (n.offsetWidth > 600) { row = n; where = 'beforebegin'; break; } }
+    }
     if (!row) return;
     bar = el('div', 'ssai-x-bar');
     bar.dir = 'rtl';
-    row.insertAdjacentElement('afterend', bar);
+    row.insertAdjacentElement(where, bar);
     drawBar();
   }
   function drawBar() {
@@ -172,7 +188,7 @@
     fab.title = 'Smart SEO AI';
     panel = el('div', 'ssai-x-panel'); panel.dir = 'rtl';
     const head = el('div', 'ssai-x-head');
-    head.append(el('strong', '', 'Smart SEO AI'), btn('✕', 'ssai-x-link', () => panel.classList.remove('ssai-x-open')));
+    head.append(el('strong', '', 'Smart SEO AI ' + chrome.runtime.getManifest().version), btn('✕', 'ssai-x-link', () => panel.classList.remove('ssai-x-open')));
     const tabs = el('div', 'ssai-x-tabs');
     [['opps', 'فرصت‌ها'], ['cmp', 'برنده و بازنده'], ['tl', 'تغییرات']].forEach(([m, t]) => tabs.append(btn(t, 'ssai-x-tab', () => show(m))));
     body = el('div', 'ssai-x-body');
@@ -198,7 +214,8 @@
     }
     if (S.err) { body.append(el('p', 'ssai-x-err', S.err), btn('دوباره امتحان کن', 'ssai-x-b ssai-x-primary', () => load(true))); return; }
     if (!S.ins) { body.append(el('p', '', 'در حال دریافت از سایت…')); return; }
-    body.append(el('p', 'ssai-x-meta', `${S.hello.name || ''} — ${J.fa(S.range.from)} تا ${J.fa(S.range.to)}`));
+    body.append(el('p', 'ssai-x-meta', `${S.hello.name || ''} (افزونه وردپرس ${S.hello.version || '?'}) — ${J.fa(S.range.from)} تا ${J.fa(S.range.to)}`));
+    if (S.hello.version && S.hello.version.localeCompare('3.9.0', undefined, { numeric: true }) < 0) body.append(el('p', 'ssai-x-err', 'Smart SEO AI روی سایت ' + S.hello.version + ' است؛ برای برنده و بازنده، تغییرات و آپدیت‌ها، علامت‌های نمودار و «درستش کن» نسخه 3.9.0 لازم است.'));
     if (S.ins.stale) body.append(el('p', 'ssai-x-err', 'دریافت تازه ناموفق بود؛ آخرین داده ذخیره‌شده. خطا: ' + S.ins.stale.error));
     if (S.mode === 'opps') renderOpps();
     if (S.mode === 'cmp') renderCmp();
