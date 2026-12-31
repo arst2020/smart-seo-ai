@@ -145,6 +145,7 @@ class SSAI_More {
 			}
 			$ga['on'] = $on( 'ga_on' );
 			update_option( SSAI_GA4::OPT, $ga, false );
+			update_option( SSAI_Agents::OPT, array( 'on' => $on( 'agents_on' ) ), false );
 			update_option(
 				SSAI_Review::OPT,
 				array(
@@ -312,6 +313,8 @@ class SSAI_More {
 		$g = SSAI_GA4::settings();
 		echo '<tr><th>Google Analytics 4</th><td>' . self::cb( 'ga_on', (bool) $g['on'], 'بازدید، درگیری کاربر، رویدادهای کلیدی و درآمد هر صفحه از Analytics، کنار سرچ کنسول' ); // phpcs:ignore
 		echo '<p class="description">از همان اتصال گوگلِ سرچ کنسول استفاده می‌کند (فقط خواندنی). حساب سرویس: ایمیلش را در Analytics با نقش Viewer اضافه کنید. ورود با گوگل: بعد از روشن کردن یک بار دیگر «اتصال به حساب گوگل» را بزنید. سرور واسط: نسخه ۱.۲.۰ لازم است و یک بار ورود دوباره. در Google Cloud «Google Analytics Data API» و «Google Analytics Admin API» را فعال کنید. گزارش: Smart SEO AI › Google Analytics 4.</p></td></tr>';
+		echo '<tr><th>عامل‌های هوش مصنوعی (MCP)</th><td>' . self::cb( 'agents_on', SSAI_Agents::on(), 'عامل‌های هوش مصنوعی گزارش‌های سئو را بخوانند و تغییر پیشنهاد کنند' ); // phpcs:ignore
+		echo '<p class="description">با Abilities API وردپرس (۶.۹ به بعد)' . ( SSAI_Agents::supported() ? '' : ' — <strong>این وردپرس آن را ندارد</strong>' ) . '. با افزونه رسمی «MCP Adapter» همین قابلیت‌ها ابزار MCP می‌شوند و Claude، ChatGPT و عامل‌های دیگر به آن وصل می‌شوند. خواندن: امتیاز و بررسی‌های هر صفحه، جستجوهای سرچ کنسول، صفحه‌های ضعیف، خلاصه سایت. نوشتن: فقط «پیشنهاد» عنوان سئو، توضیحات متا یا کلمه کلیدی — هیچ چیز خودکار عوض نمی‌شود و هر پیشنهاد در «پیشنهادهای عامل‌ها» منتظر تأیید شما می‌ماند. عامل با دسترسی همان کاربری کار می‌کند که با آن وصل شده.</p></td></tr>';
 		echo '<tr><th>بازبینی تخصصی (E-E-A-T)</th><td>' . self::cb( 'rev_on', (bool) $r['on'], 'برای صفحه‌ها «بازبینی‌شده توسط متخصص» و تاریخ بازبینی ثبت شود' ); // phpcs:ignore
 		echo '<p class="description">برای سایت‌های پزشکی، حقوقی و مالی. نام بازبین، عنوان و مدرکش روی صفحه و در Schema (reviewedBy، lastReviewed) می‌آید. بازبین‌ها کاربران وردپرس‌اند: در پروفایلشان «عنوان تخصصی» را پر کنید.</p><p>';
 		foreach ( SSAI_Admin::post_types() as $pt ) {

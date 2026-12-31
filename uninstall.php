@@ -30,12 +30,12 @@ foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts}
 		wp_delete_post( (int) $ssai_r, true );
 	}
 }
-foreach ( array( 'ssai_observatory', 'ssai_indexnow_log', 'ssai_indexnow_queue', 'ssai_gsc_import_site', 'ssai_authority', 'ssai_backlinks', 'ssai_backlink_opr', 'ssai_site_audit', 'ssai_aeo_audit', 'ssai_llms_txt', 'ssai_redirect_map', 'ssai_migrate_report', 'ssai_migrate_compare', 'ssai_sitemap_ver', 'ssai_flush_rules', 'ssai_ahrefs', 'ssai_schema_diag', 'ssai_site_map', 'ssai_crypt_ver', 'ssai_weekly', 'ssai_weekly_last', 'ssai_bing', 'ssai_woo', 'ssai_persian', 'ssai_impact_summary', 'ssai_ai_usage', 'ssai_prompts', 'ssai_whitelabel', 'ssai_topics', 'ssai_insight', 'ssai_employer', 'ssai_employer_draft', 'ssai_bing_links', 'ssai_leads', 'ssai_review', 'ssai_ga4', 'ssai_ga4_error' ) as $opt ) {
+foreach ( array( 'ssai_observatory', 'ssai_indexnow_log', 'ssai_indexnow_queue', 'ssai_gsc_import_site', 'ssai_authority', 'ssai_backlinks', 'ssai_backlink_opr', 'ssai_site_audit', 'ssai_aeo_audit', 'ssai_llms_txt', 'ssai_redirect_map', 'ssai_migrate_report', 'ssai_migrate_compare', 'ssai_sitemap_ver', 'ssai_flush_rules', 'ssai_ahrefs', 'ssai_schema_diag', 'ssai_site_map', 'ssai_crypt_ver', 'ssai_weekly', 'ssai_weekly_last', 'ssai_bing', 'ssai_woo', 'ssai_persian', 'ssai_impact_summary', 'ssai_ai_usage', 'ssai_prompts', 'ssai_whitelabel', 'ssai_topics', 'ssai_insight', 'ssai_employer', 'ssai_employer_draft', 'ssai_bing_links', 'ssai_leads', 'ssai_review', 'ssai_ga4', 'ssai_ga4_error', 'ssai_agents' ) as $opt ) {
 	delete_option( $opt );
 }
 
 // Remove only this plugin's own data. Yoast / Rank Math fields stay untouched.
-foreach ( array( '_ssai_last_ai', '_ssai_score', '_ssai_history', '_ssai_psi', '_ssai_gsc_import' ) as $key ) {
+foreach ( array( '_ssai_last_ai', '_ssai_score', '_ssai_history', '_ssai_psi', '_ssai_gsc_import', '_ssai_agent_proposals' ) as $key ) {
 	delete_post_meta_by_key( $key );
 }
 // _ssai_meta_description and _ssai_focus_keyword are kept on purpose, so no SEO work is lost
