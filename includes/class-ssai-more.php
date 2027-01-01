@@ -146,6 +146,19 @@ class SSAI_More {
 			$ga['on'] = $on( 'ga_on' );
 			update_option( SSAI_GA4::OPT, $ga, false );
 			update_option( SSAI_Agents::OPT, array( 'on' => $on( 'agents_on' ) ), false );
+			$fmt = isset( $in['img_format'] ) && in_array( $in['img_format'], array( 'webp', 'avif' ), true ) ? $in['img_format'] : '';
+			$mw  = absint( isset( $in['img_max'] ) ? $in['img_max'] : 0 );
+			update_option(
+				SSAI_Images::OPT,
+				array(
+					'on'        => $on( 'img_on' ),
+					'format'    => $fmt,
+					'quality'   => max( 40, min( 95, absint( isset( $in['img_quality'] ) ? $in['img_quality'] : 82 ) ) ),
+					'max_width' => $mw >= 800 ? min( 6000, $mw ) : 0,
+				),
+				false
+			);
+			delete_transient( 'ssai_images_lib' );
 			update_option(
 				SSAI_Review::OPT,
 				array(
@@ -315,6 +328,13 @@ class SSAI_More {
 		echo '<p class="description">از همان اتصال گوگلِ سرچ کنسول استفاده می‌کند (فقط خواندنی). حساب سرویس: ایمیلش را در Analytics با نقش Viewer اضافه کنید. ورود با گوگل: بعد از روشن کردن یک بار دیگر «اتصال به حساب گوگل» را بزنید. سرور واسط: نسخه ۱.۲.۰ لازم است و یک بار ورود دوباره. در Google Cloud «Google Analytics Data API» و «Google Analytics Admin API» را فعال کنید. گزارش: Smart SEO AI › Google Analytics 4.</p></td></tr>';
 		echo '<tr><th>عامل‌های هوش مصنوعی (MCP)</th><td>' . self::cb( 'agents_on', SSAI_Agents::on(), 'عامل‌های هوش مصنوعی گزارش‌های سئو را بخوانند و تغییر پیشنهاد کنند' ); // phpcs:ignore
 		echo '<p class="description">با Abilities API وردپرس (۶.۹ به بعد)' . ( SSAI_Agents::supported() ? '' : ' — <strong>این وردپرس آن را ندارد</strong>' ) . '. با افزونه رسمی «MCP Adapter» همین قابلیت‌ها ابزار MCP می‌شوند و Claude، ChatGPT و عامل‌های دیگر به آن وصل می‌شوند. خواندن: امتیاز و بررسی‌های هر صفحه، جستجوهای سرچ کنسول، صفحه‌های ضعیف، خلاصه سایت. نوشتن: فقط «پیشنهاد» عنوان سئو، توضیحات متا یا کلمه کلیدی — هیچ چیز خودکار عوض نمی‌شود و هر پیشنهاد در «پیشنهادهای عامل‌ها» منتظر تأیید شما می‌ماند. عامل با دسترسی همان کاربری کار می‌کند که با آن وصل شده.</p></td></tr>';
+		$im = SSAI_Images::settings();
+		echo '<tr><th>عکس‌ها</th><td>' . self::cb( 'img_on', (bool) $im['on'], 'بررسی عکس‌ها و بهینه کردن عکس‌های تازه' ); // phpcs:ignore
+		echo '<p class="description">گزارش Smart SEO AI › عکس‌ها: عکس‌های سنگین، بدون WebP، بدون alt؛ در صفحه‌های منتشرشده عکس اول تنبل (LCP) و عکس بدون ابعاد (CLS)؛ افزونه‌های بهینه‌ساز فعال و باقی‌مانده‌های افزونه‌های حذف‌شده. عکس‌های قبلی دست نمی‌خورند؛ فشرده کردنشان کار افزونه‌ای مثل EWWW است.</p>';
+		echo '<p><label>عکس‌های تازه JPEG/PNG <select name="s[img_format]"><option value="" ' . selected( $im['format'], '', false ) . '>همان قالب اصلی</option><option value="webp" ' . selected( $im['format'], 'webp', false ) . '>WebP' . ( SSAI_Images::supports( 'webp' ) ? '' : ' (سرور پشتیبانی نمی‌کند)' ) . '</option><option value="avif" ' . selected( $im['format'], 'avif', false ) . '>AVIF' . ( SSAI_Images::supports( 'avif' ) ? '' : ' (سرور پشتیبانی نمی‌کند)' ) . '</option></select></label>';
+		echo ' &nbsp;<label>کیفیت <input type="number" name="s[img_quality]" min="40" max="95" value="' . esc_attr( $im['quality'] ) . '" class="small-text"></label>';
+		echo ' &nbsp;<label>حداکثر عرض <input type="number" name="s[img_max]" min="0" max="6000" step="10" value="' . esc_attr( $im['max_width'] ) . '" class="small-text"> پیکسل (۰ = پیش‌فرض وردپرس ۲٬۵۶۰)</label></p>';
+		echo '<p class="description">اندازه‌هایی که وردپرس از هر عکس تازه می‌سازد (بندانگشتی، متوسط، بزرگ) در این قالب ساخته می‌شوند و فایل اصلی همان می‌ماند. اگر افزونه بهینه‌ساز دیگری فعال باشد، این تبدیل خودکار کنار گذاشته می‌شود تا عکس دو بار تبدیل نشود. پیشنهاد: WebP، کیفیت ۸۲، حداکثر عرض ۱۹۲۰.</p></td></tr>';
 		echo '<tr><th>بازبینی تخصصی (E-E-A-T)</th><td>' . self::cb( 'rev_on', (bool) $r['on'], 'برای صفحه‌ها «بازبینی‌شده توسط متخصص» و تاریخ بازبینی ثبت شود' ); // phpcs:ignore
 		echo '<p class="description">برای سایت‌های پزشکی، حقوقی و مالی. نام بازبین، عنوان و مدرکش روی صفحه و در Schema (reviewedBy، lastReviewed) می‌آید. بازبین‌ها کاربران وردپرس‌اند: در پروفایلشان «عنوان تخصصی» را پر کنید.</p><p>';
 		foreach ( SSAI_Admin::post_types() as $pt ) {
